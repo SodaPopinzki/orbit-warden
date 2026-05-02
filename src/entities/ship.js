@@ -79,6 +79,20 @@ export class Ship {
     return this.velocity.length();
   }
 
+  getRadius() {
+    return SHIP_BODY_LENGTH * 0.65;
+  }
+
+  respawn(position, now) {
+    this.position.copy(position);
+    this.velocity.set(0, 0, 0);
+    this.hp = SHIP_HP_BASE;
+    this.alive = true;
+    this.invulnerableUntil = now + SHIP_RESPAWN_INVULN;
+    this.mesh.visible = true;
+    this.orient();
+  }
+
   update(dt, input, now, planet = this.planet) {
     if (!this.alive) {
       return;

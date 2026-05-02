@@ -1,8 +1,3 @@
-// WeaponSystem: automatic firing, cooldowns, projectile pooling, and weapon upgrades. Implemented in Prompt 4.
-export class WeaponSystem {
-  constructor() {
-    this.cooldowns = new Map();
-  }
+import { WeaponManager } from './weapons.js';
 
-  update(dt, state) {}
-}
+export class WeaponSystem extends WeaponManager {}

@@ -74,6 +74,8 @@ export const SHIP_FLAME_SEGMENTS = 12;
 export const SHIP_FLAME_OFFSET = -1.55;
 export const ACCENT_COLOR = 0x7df9ff;
 export const XP_COLOR = 0x70ff8f;
+export const COMBO_COLOR = '#ffd166';
+export const ALERT_COLOR = '#ff4d6d';
 export const MAGNET_BASE = GEM_MAGNET_RADIUS;
 export const ENTITY_CAPS = {
   enemies: 220,

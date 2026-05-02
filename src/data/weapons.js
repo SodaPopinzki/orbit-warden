@@ -1,0 +1,77 @@
+export const WEAPONS = [
+  {
+    id: 'auto_cannon',
+    label: 'Auto Cannon',
+    type: 'projectile',
+    subType: 'cannon',
+    cooldown: 0.18,
+    damage: 10,
+    projectiles: 1,
+    levelScaling: {
+      damage: 1.15,
+      cooldown: 0.92,
+      projectiles: (level) => (level >= 3 ? 2 : 1),
+    },
+  },
+  {
+    id: 'spread_shot',
+    label: 'Spread Shot',
+    type: 'spread',
+    subType: 'cannon',
+    cooldown: 0.28,
+    damage: 7,
+    projectiles: 3,
+    spreadAngle: Math.PI / 8,
+    levelScaling: {
+      damage: 1.12,
+      projectiles: (level) => 3 + level - 1,
+    },
+  },
+  {
+    id: 'phase_lance',
+    label: 'Phase Lance',
+    type: 'beam',
+    subType: 'beam',
+    cooldown: 0.45,
+    damage: 18,
+    projectiles: 1,
+    lifetime: 0.4,
+  },
+  {
+    id: 'orbital_ring',
+    label: 'Orbital Ring',
+    type: 'orbit',
+    subType: 'orb',
+    orbCount: 3,
+    orbRadius: 3.0,
+    damage: 8,
+    contactCooldown: 0.4,
+    levelScaling: {
+      orbCount: (level) => 2 + level,
+    },
+  },
+  {
+    id: 'pulse_nova',
+    label: 'Pulse Nova',
+    type: 'nova',
+    cooldown: 1.6,
+    damage: 15,
+    radius: 7,
+    levelScaling: {
+      damage: 1.2,
+      radius: 1.15,
+    },
+  },
+  {
+    id: 'missile_volley',
+    label: 'Missile Volley',
+    type: 'homing',
+    subType: 'cannon',
+    cooldown: 0.7,
+    damage: 14,
+    projectiles: 2,
+    lifetime: 2.0,
+  },
+];
+
+export const WEAPON_DEFINITIONS = Object.fromEntries(WEAPONS.map((weapon) => [weapon.id, weapon]));

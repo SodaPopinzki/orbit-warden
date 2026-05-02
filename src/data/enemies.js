@@ -8,6 +8,7 @@ export const ENEMIES = [
     color: 0x9aa0aa,
     splitsInto: 'medium',
     behavior: 'drift',
+    scoreValue: 20,
   },
   {
     id: 'skim_drone',
@@ -17,6 +18,7 @@ export const ENEMIES = [
     radius: 0.8,
     color: 0xff7755,
     behavior: 'chase',
+    scoreValue: 50,
   },
   {
     id: 'armored',
@@ -26,6 +28,7 @@ export const ENEMIES = [
     radius: 1.1,
     color: 0xffcc55,
     behavior: 'drift',
+    scoreValue: 70,
   },
   {
     id: 'splitter',
@@ -37,6 +40,7 @@ export const ENEMIES = [
     splitsInto: 'small',
     splitCount: 4,
     behavior: 'drift',
+    scoreValue: 100,
   },
 ];
 
