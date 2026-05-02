@@ -4,6 +4,7 @@ import {
   CAMERA_NEAR,
   CAMERA_RENDER_FAR,
   GAME_TITLE,
+  MAGNET_BASE,
   SHIP_HP_BASE,
 } from './config.js';
 import { InputSystem } from './core/input.js';
@@ -49,6 +50,7 @@ const planet = new Planet(scene);
 const starfield = new Starfield(scene);
 const ship = new Ship(scene, planet);
 const chaseCamera = new ChaseCamera(camera, ship);
+state.init(scene, planet, ship);
 
 input.attach();
 
@@ -70,14 +72,42 @@ function updateHud() {
     <div>Speed ${ship.speed.toFixed(1)} u/s</div>
     <div>Heading ${normalizedHeading.toFixed(0)} deg</div>
     <div>HP ${ship.hp}/${SHIP_HP_BASE}</div>
+    <div>Hostiles ${state.enemies.length}</div>
   `;
+}
+
+function pruneActors(collection) {
+  const alive = [];
+  for (const actor of collection) {
+    if (actor.alive) {
+      alive.push(actor);
+    } else if (typeof actor.dispose === 'function') {
+      actor.dispose();
+    }
+  }
+
+  return alive;
 }
 
 function update(dt) {
   state.now += dt;
   planet.update(dt);
   ship.update(dt, input, state.now, planet);
+  state.director.update(dt, state);
+  for (const enemy of state.enemies) {
+    enemy.update(dt, state);
+  }
+  for (const projectile of state.projectiles) {
+    projectile.update(dt, planet);
+  }
+  for (const pickup of state.pickups) {
+    state.xp += pickup.update(dt, ship, MAGNET_BASE);
+  }
+  state.effects.update(dt);
   chaseCamera.update(dt);
+  state.enemies = pruneActors(state.enemies);
+  state.projectiles = pruneActors(state.projectiles);
+  state.pickups = pruneActors(state.pickups);
   updateHud();
 }
 

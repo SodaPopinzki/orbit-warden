@@ -1,13 +1,76 @@
 import * as THREE from 'three';
+import { PLAYER_RADIUS, XP_COLOR } from '../config.js';
+import { projectToSurface } from '../world/sphericalMath.js';
 
-// Pickup: temporary health, magnet, shield, and power item actor. Implemented in Prompt 5.
+const PICKUP_HOVER = 0.5;
+const PICKUP_SPEED = 16;
+
 export class Pickup {
-  constructor(type = 'health') {
+  constructor(scene, planet, position, type = 'xp_small', value = 1) {
+    this.scene = scene;
+    this.planet = planet;
     this.type = type;
-    this.position = new THREE.Vector3();
-    this.active = true;
+    this.value = value;
+    this.attracted = false;
+    this.alive = true;
+    this.lifetime = 12;
+
+    const geometry = new THREE.SphereGeometry(0.3, 12, 8);
+    const material = new THREE.MeshStandardMaterial({
+      color: XP_COLOR,
+      emissive: XP_COLOR,
+      emissiveIntensity: 0.75,
+      roughness: 0.4,
+    });
+
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.position = this.mesh.position;
+    this.position.copy(projectToSurface(
+      position,
+      planet.getCenter(),
+      planet.getRadius() + PICKUP_HOVER,
+    ));
+
+    scene.add(this.mesh);
   }
 
-  update(dt, state) {}
-  apply(player) {}
+  update(dt, ship, magnetRadius) {
+    if (!this.alive) {
+      return 0;
+    }
+
+    const distance = ship.position.distanceTo(this.position);
+    if (distance < magnetRadius * 3) {
+      this.attracted = true;
+    }
+
+    if (this.attracted) {
+      const step = Math.min(PICKUP_SPEED * dt, distance);
+      this.position.lerp(ship.position, distance > Number.EPSILON ? step / distance : 1);
+    } else {
+      this.position.copy(projectToSurface(
+        this.position,
+        this.planet.getCenter(),
+        this.planet.getRadius() + PICKUP_HOVER,
+      ));
+    }
+
+    if (ship.position.distanceTo(this.position) < PLAYER_RADIUS) {
+      this.alive = false;
+      return this.value;
+    }
+
+    this.lifetime -= dt;
+    if (this.lifetime <= 0) {
+      this.alive = false;
+    }
+
+    return 0;
+  }
+
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
 }
