@@ -26,9 +26,10 @@ body {
   top: 0;
   left: 0;
   z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
+  align-items: start;
+  gap: 0.85rem;
   padding: 1rem;
   color: #ffffff;
   font-size: 0.95rem;
@@ -37,17 +38,15 @@ body {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 18px rgba(91, 230, 220, 0.5);
 }
 
-.hud-mark {
-  width: 1rem;
-  height: 1rem;
-  animation: hud-spin 1.8s linear infinite;
+.hud-title {
+  color: #8ff7ef;
+  font-weight: 700;
 }
 
-@keyframes hud-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
+@media (max-width: 700px) {
+  #hud {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    font-size: 0.82rem;
   }
 }
