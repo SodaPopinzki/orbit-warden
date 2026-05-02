@@ -1,16 +1,13 @@
 import * as THREE from 'three';
-import {
-  CAMERA_BOOT_FOV,
-  CAMERA_NEAR,
-  CAMERA_RENDER_FAR,
-  GAME_TITLE,
-  MAGNET_BASE,
-  SHIP_HP_BASE,
-} from './config.js';
+import { CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, MAGNET_BASE } from './config.js';
 import { InputSystem } from './core/input.js';
 import { startLoop } from './core/gameLoop.js';
-import { GameState } from './core/state.js';
+import { GameState, PHASES } from './core/state.js';
+import { Pickup } from './entities/pickup.js';
 import { Ship } from './entities/ship.js';
+import { drawHUD } from './render/hud.js';
+import { drawGameOver } from './render/screens.js';
+import { bulletsVsEnemies, novaVsEnemies, shipVsEnemies } from './systems/collision.js';
 import { ChaseCamera } from './world/camera.js';
 import { Planet } from './world/planet.js';
 import { Starfield } from './world/starfield.js';
@@ -62,18 +59,12 @@ function resize() {
 
 window.addEventListener('resize', resize);
 
-function updateHud() {
-  const headingDegrees = THREE.MathUtils.radToDeg(ship.heading) % 360;
-  const normalizedHeading = headingDegrees < 0 ? headingDegrees + 360 : headingDegrees;
-
-  hud.innerHTML = `
-    <div class="hud-title">${GAME_TITLE}</div>
-    <div>Stage 1</div>
-    <div>Speed ${ship.speed.toFixed(1)} u/s</div>
-    <div>Heading ${normalizedHeading.toFixed(0)} deg</div>
-    <div>HP ${ship.hp}/${SHIP_HP_BASE}</div>
-    <div>Hostiles ${state.enemies.length}</div>
-  `;
+function disposeActors(collection) {
+  for (const actor of collection) {
+    if (typeof actor.dispose === 'function') {
+      actor.dispose();
+    }
+  }
 }
 
 function pruneActors(collection) {
@@ -89,17 +80,147 @@ function pruneActors(collection) {
   return alive;
 }
 
+function xpForEnemy(enemy) {
+  if (enemy.sizeTier === 'small') {
+    return { type: 'xp_small', value: 1 };
+  }
+
+  if (enemy.sizeTier === 'medium') {
+    return { type: 'xp_medium', value: 2 };
+  }
+
+  return { type: 'xp_large', value: 3 };
+}
+
+function handleEnemyDeath(enemy) {
+  state.score += (enemy.def.scoreValue ?? 20) * state.combo.value;
+  state.combo.value = Math.min(state.combo.value + 1, state.combo.max);
+  state.combo.timer = 0;
+  state.combo.lastIncrementAt = state.now;
+  state.kills += 1;
+
+  const xp = xpForEnemy(enemy);
+  state.pickups.push(new Pickup(scene, planet, enemy.position, xp.type, xp.value));
+  state.effects.spawn(enemy.position, 8 + Math.floor(state.random.next() * 11), {
+    color: enemy.def.color,
+    life: 0.55,
+    speed: 9,
+    size: 1.2,
+  });
+
+  state.enemies.push(...enemy.split(() => state.random.next()));
+}
+
+function applyProjectileHits(hits) {
+  for (const { projectile, enemy } of hits) {
+    state.shotsHit += 1;
+    if (enemy.takeDamage(projectile.damage)) {
+      handleEnemyDeath(enemy);
+    }
+  }
+}
+
+function handleShipDamage() {
+  const hits = shipVsEnemies(ship, state.enemies, state.now);
+  if (hits.length === 0) {
+    return;
+  }
+
+  const damage = hits.reduce((total, enemy) => total + (enemy.def.dmg ?? 0), 0);
+  if (ship.takeDamage(damage, state.now)) {
+    state.effects.spawn(ship.position, 14, {
+      color: 0xff4d6d,
+      life: 0.35,
+      speed: 8,
+      size: 1.1,
+    });
+  }
+}
+
+function saveHighScore() {
+  if (state.score > state.highScore) {
+    state.highScore = Math.floor(state.score);
+    localStorage.setItem('orbitWarden:hs', String(state.highScore));
+  }
+}
+
+function handleLives() {
+  if (ship.alive) {
+    return;
+  }
+
+  state.lives -= 1;
+  if (state.lives <= 0) {
+    state.phase = PHASES.OVER;
+    saveHighScore();
+    drawGameOver(hud, state);
+    return;
+  }
+
+  ship.respawn(state.spawnPosition, state.now);
+}
+
+function resetGame() {
+  disposeActors(state.enemies);
+  disposeActors(state.projectiles);
+  disposeActors(state.pickups);
+  state.phase = PHASES.PLAY;
+  state.now = 0;
+  state.startedAt = 0;
+  state.score = 0;
+  state.xp = 0;
+  state.enemies = [];
+  state.projectiles = [];
+  state.pickups = [];
+  state.combo = { value: 1, timer: 0, lastIncrementAt: 0, max: 10 };
+  state.shotsFired = 0;
+  state.shotsHit = 0;
+  state.kills = 0;
+  state.lives = 3;
+  state.wave = 1;
+  state.director.spawnTimer = 0;
+  state.weapons = new state.weapons.constructor();
+  state.weapons.add('auto_cannon', state);
+  ship.heading = 0;
+  ship.respawn(state.spawnPosition, state.now);
+  state.highScore = Number.parseInt(localStorage.getItem('orbitWarden:hs') ?? '0', 10) || 0;
+  drawHUD(hud, state);
+}
+
 function update(dt) {
+  if (input.wasPressed('r') && state.phase === PHASES.OVER) {
+    resetGame();
+    return;
+  }
+
   state.now += dt;
   planet.update(dt);
+  state.combo.timer += dt;
+  if (state.combo.timer > 2.2) {
+    state.combo.value = 1;
+  }
+
+  if (state.phase === PHASES.OVER) {
+    state.effects.update(dt);
+    chaseCamera.update(dt);
+    return;
+  }
+
   ship.update(dt, input, state.now, planet);
   state.director.update(dt, state);
   for (const enemy of state.enemies) {
     enemy.update(dt, state);
   }
+  state.weapons.update(dt, ship, state);
   for (const projectile of state.projectiles) {
     projectile.update(dt, planet);
   }
+
+  applyProjectileHits(bulletsVsEnemies(state.projectiles, state.enemies));
+  applyProjectileHits(novaVsEnemies(state.projectiles, state.enemies));
+  handleShipDamage();
+  handleLives();
+
   for (const pickup of state.pickups) {
     state.xp += pickup.update(dt, ship, MAGNET_BASE);
   }
@@ -108,7 +229,10 @@ function update(dt) {
   state.enemies = pruneActors(state.enemies);
   state.projectiles = pruneActors(state.projectiles);
   state.pickups = pruneActors(state.pickups);
-  updateHud();
+
+  if (state.phase === PHASES.PLAY) {
+    drawHUD(hud, state);
+  }
 }
 
 function render() {
