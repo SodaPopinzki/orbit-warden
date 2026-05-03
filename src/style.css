@@ -658,3 +658,431 @@ body {
     grid-template-columns: repeat(2, 2.45rem);
   }
 }
+
+/* ========== Title / Hangar / Settings / Damage Flash / Wave Modifier ========== */
+
+#damage-flash {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 77, 109, 0);
+  pointer-events: none;
+  z-index: 8;
+  transition: background 0.12s ease-out;
+}
+
+#wave-modifier {
+  position: fixed;
+  top: 32%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  font-size: 1.65rem;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  color: #ffd166;
+  text-shadow: 0 0 18px rgba(255, 209, 102, 0.7), 0 2px 8px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+#wave-modifier.show {
+  opacity: 1;
+}
+
+#fps-counter {
+  position: fixed;
+  bottom: 0.4rem;
+  right: 0.4rem;
+  z-index: 11;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  display: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+#fps-counter.show {
+  display: block;
+}
+
+.title-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: radial-gradient(ellipse at center, rgba(10, 10, 35, 0.45) 0%, rgba(5, 5, 20, 0.85) 100%);
+  pointer-events: auto;
+  gap: 1.5rem;
+}
+
+.title-text {
+  font-size: 4.5rem;
+  letter-spacing: 0.35em;
+  margin: 0;
+  color: #e8eef7;
+  text-shadow: 0 0 40px rgba(112, 255, 143, 0.5), 0 0 80px rgba(125, 249, 255, 0.3);
+  animation: titlePulse 3s ease-in-out infinite;
+}
+
+@keyframes titlePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+.title-sub {
+  font-size: 1.05rem;
+  color: rgba(232, 238, 247, 0.7);
+  letter-spacing: 0.15em;
+  margin: 0;
+}
+
+.ship-select {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.85rem;
+  width: min(100%, 78rem);
+  margin-top: 1rem;
+}
+
+.ship-card {
+  background: rgba(15, 20, 45, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 0.95rem 0.75rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  text-align: left;
+  font-size: 0.78rem;
+}
+
+.ship-card.selected {
+  border-color: var(--ship-color);
+  box-shadow: 0 0 30px var(--ship-color);
+  transform: translateY(-4px);
+}
+
+.ship-card.locked {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+.ship-glyph {
+  width: 100%;
+  height: 56px;
+  background: linear-gradient(135deg, var(--ship-color) 0%, transparent 100%);
+  border-radius: 6px;
+  margin-bottom: 0.3rem;
+  position: relative;
+}
+
+.ship-glyph::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-bottom: 22px solid var(--ship-color);
+  filter: drop-shadow(0 0 6px var(--ship-color));
+}
+
+.ship-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  color: var(--ship-color);
+}
+
+.ship-role {
+  font-size: 0.7rem;
+  color: rgba(232, 238, 247, 0.6);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.ship-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.2rem;
+  margin: 0.25rem 0;
+  padding: 0.35rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ship-card dl div {
+  text-align: center;
+}
+
+.ship-card dt {
+  font-size: 0.6rem;
+  color: rgba(232, 238, 247, 0.5);
+}
+
+.ship-card dd {
+  font-size: 0.85rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.ship-passive {
+  font-size: 0.72rem;
+  color: rgba(112, 255, 143, 0.85);
+  margin: 0;
+}
+
+.ship-desc {
+  font-size: 0.68rem;
+  color: rgba(232, 238, 247, 0.55);
+  margin: 0;
+  flex: 1;
+}
+
+.ship-lock {
+  font-size: 0.65rem;
+  color: #ff4d6d;
+  text-align: center;
+  letter-spacing: 0.05em;
+  margin-top: 0.2rem;
+}
+
+.title-stats {
+  display: flex;
+  gap: 1.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: rgba(232, 238, 247, 0.55);
+  letter-spacing: 0.08em;
+}
+
+.title-hint {
+  display: flex;
+  gap: 1.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.78rem;
+  color: rgba(112, 255, 143, 0.85);
+  letter-spacing: 0.1em;
+  animation: hintPulse 2s ease-in-out infinite;
+}
+
+@keyframes hintPulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+.hangar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 5, 20, 0.92);
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  pointer-events: auto;
+  overflow-y: auto;
+}
+
+.hangar-overlay h1 {
+  font-size: 2.5rem;
+  letter-spacing: 0.25em;
+  color: #ffd166;
+  margin: 0;
+}
+
+.hangar-gold {
+  font-size: 1.1rem;
+  color: #ffd166;
+  letter-spacing: 0.1em;
+}
+
+.hangar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(13rem, 1fr));
+  gap: 0.8rem;
+  width: min(100%, 60rem);
+  margin-top: 0.5rem;
+}
+
+.hangar-card {
+  position: relative;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 20, 45, 0.85);
+  border-radius: 10px;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+  font-size: 0.78rem;
+}
+
+.hangar-card.affordable {
+  border-color: #70ff8f;
+  box-shadow: 0 0 16px rgba(112, 255, 143, 0.25);
+}
+
+.hangar-card.expensive {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hangar-card.maxed {
+  border-color: #ffd166;
+  opacity: 0.7;
+  cursor: default;
+}
+
+.hangar-card.locked {
+  opacity: 0.4;
+  cursor: not-allowed;
+  border-color: #ff4d6d;
+}
+
+.hangar-card:hover.affordable {
+  transform: translateY(-2px);
+}
+
+.hangar-key {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  font-size: 0.7rem;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.hangar-card h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #e8eef7;
+}
+
+.hangar-card p {
+  margin: 0;
+  color: rgba(232, 238, 247, 0.65);
+  font-size: 0.72rem;
+  flex: 1;
+}
+
+.hangar-tier {
+  font-size: 0.7rem;
+  color: rgba(232, 238, 247, 0.5);
+}
+
+.hangar-cost {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.hangar-card.affordable .hangar-cost {
+  color: #70ff8f;
+}
+
+.hangar-card.maxed .hangar-cost {
+  color: #ffd166;
+}
+
+.hangar-card.expensive .hangar-cost {
+  color: #ff4d6d;
+}
+
+.hangar-hint {
+  font-size: 0.78rem;
+  color: rgba(232, 238, 247, 0.6);
+  letter-spacing: 0.1em;
+  margin-top: 0.5rem;
+}
+
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 5, 20, 0.94);
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4rem;
+  pointer-events: auto;
+}
+
+.settings-overlay h1 {
+  font-size: 2rem;
+  letter-spacing: 0.25em;
+  color: #e8eef7;
+  margin-top: 4rem;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: min(22rem, 90vw);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.75rem 1rem;
+  background: rgba(15, 20, 45, 0.7);
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.settings-row:hover {
+  background: rgba(25, 32, 70, 0.85);
+}
+
+.settings-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #70ff8f;
+}
+
+.settings-row span {
+  letter-spacing: 0.05em;
+}
+
+.settings-hint {
+  color: rgba(232, 238, 247, 0.5);
+  letter-spacing: 0.1em;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 880px) {
+  .ship-select {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .hangar-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .title-text {
+    font-size: 2.6rem;
+  }
+}
+
+@media (max-width: 540px) {
+  .ship-select {
+    grid-template-columns: 1fr;
+  }
+  .hangar-grid {
+    grid-template-columns: 1fr;
+  }
+}

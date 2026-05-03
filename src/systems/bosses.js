@@ -4,6 +4,7 @@ import { draftRelics } from '../data/relics.js';
 import { Boss } from '../entities/boss.js';
 import { Pickup } from '../entities/pickup.js';
 import { audio } from '../audio/sfx.js';
+import { meta } from './meta.js';
 import { greatCircleStep } from '../world/sphericalMath.js';
 
 function spreadDropPositions(state, origin, count, radius) {
@@ -86,6 +87,8 @@ export class BossSystem {
   onBossDeath(boss, state) {
     audio.bossKill();
     state.shake?.add(35, 0.8);
+    state.runBossKills = (state.runBossKills ?? 0) + 1;
+    if (boss.def?.id) meta.recordBossKill(boss.def.id);
     state.effects?.spawn(boss.position, 150, {
       color: boss.def.color,
       life: 0.9,

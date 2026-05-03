@@ -9,16 +9,18 @@ import { BULLET_SPEED, SHIP_HP_BASE, SHIP_MAX_SPEED } from '../config.js';
 import { EvolutionSystem } from '../systems/evolutions.js';
 import { SkillManager } from '../systems/skills.js';
 import { UltimateManager } from '../systems/ultimates.js';
+import { ShakeController } from '../systems/shake.js';
 
 export const PHASES = {
   TITLE: 'TITLE',
+  HANGAR: 'HANGAR',
+  SETTINGS: 'SETTINGS',
   PLAY: 'PLAY',
   LEVELUP: 'LEVELUP',
   ULTIMATE: 'ULTIMATE',
   RELIC: 'RELIC',
   BOSS: 'BOSS',
   OVER: 'OVER',
-  HANGAR: 'HANGAR',
 };
 
 export class GameState {
@@ -113,14 +115,15 @@ export class GameState {
     this.bossIntroStartedAt = 0;
     this.cameraTilt = null;
     this.cameraZoomPulse = null;
-    this.shake = {
-      intensity: 0,
-      duration: 0,
-      add: (intensity, duration) => {
-        this.shake.intensity = Math.max(this.shake.intensity, intensity);
-        this.shake.duration = Math.max(this.shake.duration, duration);
-      },
-    };
+    this.shake = new ShakeController();
+    this.damageFlash = 0;
+    this.runBossKills = 0;
+    this.shipClass = 'drifter';
+    this.waveModifier = null;
+    this.waveModifierShownUntil = 0;
+    this.lastWaveModifierAt = -Infinity;
+    this.timeScaleTarget = 1;
+    this.timeScaleTimer = 0;
   }
 
   init(scene, planet, ship) {

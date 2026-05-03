@@ -22,10 +22,33 @@ import { ChaseCamera } from './world/camera.js';
 import { Planet } from './world/planet.js';
 import { greatCircleStep, headingToTangent, projectToSurface, surfaceTangent, tangentFrame } from './world/sphericalMath.js';
 import { Starfield } from './world/starfield.js';
+import { audio } from './audio/sfx.js';
+import { music } from './audio/music.js';
+import { meta } from './systems/meta.js';
+import { SHIP_DEFINITIONS } from './data/ships.js';
+import { drawTitleScreen } from './render/titleScreen.js';
+import { drawHangarScreen } from './render/hangarScreen.js';
+import { drawSettingsScreen, loadSettings, saveSettings } from './render/settingsScreen.js';
 import './style.css';
 
 const app = document.querySelector('#app');
 const hud = document.querySelector('#hud');
+const damageFlashEl = document.querySelector('#damage-flash');
+const waveModEl = document.querySelector('#wave-modifier');
+const fpsEl = document.querySelector('#fps-counter');
+
+let settings = loadSettings();
+audio.setMuted(settings.muted);
+if (fpsEl) fpsEl.classList.toggle('show', !!settings.showFps);
+
+const SHIP_INDEX_MAX = Object.keys(SHIP_DEFINITIONS).length;
+
+const WAVE_MODIFIERS = [
+  { id: 'storm', label: 'ASTEROID STORM', apply: (s) => { s.waveModifierActive = { spawnRateMul: 1.3 }; } },
+  { id: 'surge', label: 'SPEED SURGE', apply: (s) => { s.waveModifierActive = { enemySpeedMul: 1.4 }; } },
+  { id: 'bounty', label: 'BOUNTY WAVE', apply: (s) => { s.waveModifierActive = { xpMul: 2, goldMul: 2 }; } },
+  { id: 'dark', label: 'DARK MATTER', apply: (s) => { s.waveModifierActive = { fogMul: 0.5 }; } },
+];
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(BIOMES[0].fogColor, BIOMES[0].fogNear, BIOMES[0].fogFar);
@@ -72,6 +95,13 @@ stageSystem.start(state, {
 let levelUpOpen = false;
 let relicOpen = false;
 let ultimateOpen = false;
+let titleOpen = false;
+let hangarOpen = false;
+let settingsOpen = false;
+let titleShipIndex = 0;
+
+state.phase = depthPassTestMode ? PHASES.PLAY : PHASES.TITLE;
+state.startedAt = 0;
 
 input.attach();
 
@@ -130,6 +160,15 @@ function handleEnemyDeath(enemy) {
   state.combo.timer = 0;
   state.combo.lastIncrementAt = state.now;
   state.kills += 1;
+  if (enemy.isElite) {
+    audio.eliteKill();
+    state.shake.add(6, 0.25);
+  } else {
+    audio.kill();
+    const tier = enemy.sizeTier ?? 'large';
+    const mag = tier === 'small' ? 2 : tier === 'medium' ? 3 : 4;
+    state.shake.add(mag, tier === 'small' ? 0.08 : 0.14);
+  }
   if (state.flags.chronoShard) {
     state.killsForChrono = (state.killsForChrono ?? 0) + 1;
     if (state.killsForChrono >= 20) {
@@ -461,6 +500,9 @@ function handleShipDamage() {
 
   const damage = hits.reduce((total, enemy) => total + (enemy.damage ?? enemy.def.dmg ?? 0), 0);
   if (ship.takeDamage(damage, state.now)) {
+    audio.shipHit();
+    state.shake.add(10, 0.3);
+    if (!settings.reduceFlashes) state.damageFlash = 0.22;
     state.effects.spawn(ship.position, 14, {
       color: 0xff4d6d,
       life: 0.35,
@@ -474,6 +516,9 @@ function handleEnemyProjectileDamage() {
   const hits = enemyProjectilesVsShip(state.projectiles, ship, state.now);
   for (const projectile of hits) {
     if (ship.takeDamage(projectile.damage, state.now)) {
+      audio.shipHit();
+      state.shake.add(8, 0.25);
+      if (!settings.reduceFlashes) state.damageFlash = Math.max(state.damageFlash, 0.18);
       state.effects.spawn(ship.position, 8, {
         color: 0xff4d6d,
         life: 0.3,
@@ -559,6 +604,7 @@ function openLevelUpDraft() {
     return;
   }
 
+  audio.levelUp();
   state.phase = PHASES.LEVELUP;
   levelUpOpen = true;
   drawUpgradeScreen(hud, state.upgrades.cards, selectUpgrade);
@@ -666,9 +712,24 @@ function handleLives() {
   }
 
   state.lives -= 1;
+  audio.shipDeath();
+  state.shake.add(25, 0.6);
+  state.timeScale = 0.25;
+  state.timeScaleTarget = 1;
+  state.timeScaleTimer = 0.4;
+  if (!settings.reduceFlashes) state.damageFlash = 0.4;
   if (state.lives <= 0) {
     state.phase = PHASES.OVER;
     saveHighScore();
+    music.stop();
+    music.setBossLayer(false);
+    audio.gameOver();
+    const earnedGold = Math.floor(state.score / 50)
+      + Math.max(0, (stageSystem.currentStage ?? 0)) * 50
+      + state.runBossKills * 100
+      + (state.gold ?? 0);
+    meta.addGold(earnedGold);
+    state.runEndGold = earnedGold;
     drawGameOver(hud, state);
     return;
   }
@@ -702,23 +763,52 @@ function resetGame() {
   state.stageClearStats = null;
   state.pendingRelics = [];
   state.relics.owned = [];
+  state.runBossKills = 0;
+  state.damageFlash = 0;
+  state.timeScale = 1;
+  state.timeScaleTarget = 1;
+  state.timeScaleTimer = 0;
+  state.waveModifier = null;
+  state.waveModifierActive = null;
+  state.lastWaveModifierAt = -Infinity;
+  state.shake.clear();
   bossSystem.reset(state);
   state.director.spawnTimer = 0;
   state.director.eliteTimer = 90;
   state.weapons = new state.weapons.constructor();
-  state.weapons.add('auto_cannon', state);
+  const shipDef = SHIP_DEFINITIONS[state.shipClass] ?? SHIP_DEFINITIONS.drifter;
+  state.weapons.add(shipDef.startingWeapon ?? 'auto_cannon', state);
+  ship.shipClass = shipDef.id;
+  ship.maxHp = shipDef.stats.hp;
+  ship.hp = shipDef.stats.hp;
+  state.shipMods.maxHp = shipDef.stats.hp;
+  state.shipMods.maxSpeed = SHIP_MAX_SPEED * (shipDef.stats.speed ?? 1);
+  state.shipMods.cooldownMul = shipDef.stats.cooldown ?? 1;
+  if (ship.mesh?.material) ship.mesh.material.color.setHex(shipDef.color);
+  if (shipDef.id === 'drifter') state.xpPickupRadius *= 1.1;
+  if (shipDef.id === 'gunship') {
+    state.shipMods.bulletDamage *= 1.15;
+    state.shipMods.cooldownMul *= 0.9;
+  }
+  if (shipDef.id === 'phantom') state.flags.phasePassive = true;
+  if (shipDef.id === 'bulwark') state.flags.shipMassDamage = true;
+  if (shipDef.id === 'stargazer') state.maxWeapons += 1;
+  meta.applyToRun(state);
+  meta.recordRun();
   stageSystem.start(state, {
     scene,
     planet,
     ambientLight: hemiLight,
     sunLight,
   });
+  music.setBiome(state.currentBiome?.id);
   ship.heading = 0;
   ship.respawn(state.spawnPosition, state.now);
   state.highScore = Number.parseInt(localStorage.getItem('orbitWarden:hs') ?? '0', 10) || 0;
   if (depthPassTestMode) {
     grantDepthPassTestLoadout(0);
   }
+  if (damageFlashEl) damageFlashEl.style.background = 'rgba(255, 77, 109, 0)';
   drawHUD(hud, state);
 }
 
@@ -746,6 +836,8 @@ function grantDepthPassTestLoadout(skillPage = 0) {
 if (depthPassTestMode) {
   grantDepthPassTestLoadout(0);
   drawHUD(hud, state);
+} else {
+  openTitle();
 }
 
 function selectRelic(index) {
@@ -758,6 +850,7 @@ function selectRelic(index) {
     return;
   }
 
+  audio.relicGet();
   state.relics.add(relic.id, state);
   state.pendingRelics = [];
   state.phase = PHASES.PLAY;
@@ -765,8 +858,182 @@ function selectRelic(index) {
   drawHUD(hud, state);
 }
 
+function rollWaveModifier() {
+  if (state.now - state.lastWaveModifierAt < 55) return;
+  if ((stageSystem.currentStage ?? 0) < 1) return;
+  if (Math.random() > 0.3) {
+    state.lastWaveModifierAt = state.now;
+    return;
+  }
+  const modifier = WAVE_MODIFIERS[Math.floor(Math.random() * WAVE_MODIFIERS.length)];
+  state.waveModifier = modifier;
+  state.waveModifierShownUntil = state.now + 2;
+  state.lastWaveModifierAt = state.now;
+  modifier.apply(state);
+  if (waveModEl) {
+    waveModEl.textContent = modifier.label;
+    waveModEl.classList.add('show');
+  }
+  audio.waveModifier();
+}
+
+function clearWaveModifier() {
+  if (state.waveModifier && state.now > state.waveModifierShownUntil) {
+    state.waveModifier = null;
+    state.waveModifierActive = null;
+    if (waveModEl) waveModEl.classList.remove('show');
+  }
+}
+
+function openTitle() {
+  state.phase = PHASES.TITLE;
+  titleOpen = true;
+  drawTitleScreen(hud, {
+    selectedIndex: titleShipIndex,
+    meta,
+    highScore: state.highScore,
+    runBossKills: 0,
+    onSelect: (idx) => {
+      const ship = SHIP_DEFINITIONS[Object.keys(SHIP_DEFINITIONS)[idx]] ?? null;
+      if (!ship) return;
+      titleShipIndex = idx;
+      if (!meta.isShipUnlocked(ship.id, 0)) {
+        audio.ui();
+        openTitle();
+        return;
+      }
+      audio.uiSelect();
+      startNewRun(ship.id);
+    },
+  });
+}
+
+function openHangar() {
+  state.phase = PHASES.HANGAR;
+  hangarOpen = true;
+  drawHangarScreen(hud, {
+    meta,
+    onPurchase: (id) => {
+      if (meta.purchase(id)) {
+        audio.uiSelect();
+      } else {
+        audio.ui();
+      }
+      openHangar();
+    },
+  });
+}
+
+function openSettings() {
+  state.phase = PHASES.SETTINGS;
+  settingsOpen = true;
+  drawSettingsScreen(hud, {
+    settings,
+    onChange: (id, value) => {
+      settings = { ...settings, [id]: value };
+      saveSettings(settings);
+      if (id === 'muted') audio.setMuted(value);
+      if (id === 'reduceShake') state.shake.refreshSettings();
+      if (id === 'showFps' && fpsEl) fpsEl.classList.toggle('show', !!value);
+    },
+  });
+}
+
+function startNewRun(shipClassId) {
+  state.shipClass = shipClassId;
+  resetGame();
+  audio.resume();
+}
+
 function update(dt) {
-  if (input.wasPressed('r') && state.phase === PHASES.OVER) {
+  if (state.phase === PHASES.TITLE) {
+    if (!titleOpen) openTitle();
+    if (input.wasPressed('arrowleft') || input.wasPressed('a')) {
+      titleShipIndex = (titleShipIndex + SHIP_INDEX_MAX - 1) % SHIP_INDEX_MAX;
+      audio.ui();
+      titleOpen = false;
+      openTitle();
+    } else if (input.wasPressed('arrowright') || input.wasPressed('d')) {
+      titleShipIndex = (titleShipIndex + 1) % SHIP_INDEX_MAX;
+      audio.ui();
+      titleOpen = false;
+      openTitle();
+    } else if (input.wasPressed(' ')) {
+      const ids = Object.keys(SHIP_DEFINITIONS);
+      const ship = SHIP_DEFINITIONS[ids[titleShipIndex]];
+      if (ship && meta.isShipUnlocked(ship.id, 0)) {
+        audio.uiSelect();
+        startNewRun(ship.id);
+      } else {
+        audio.ui();
+      }
+    } else if (input.wasPressed('h')) {
+      audio.uiSelect();
+      hud.innerHTML = '';
+      titleOpen = false;
+      openHangar();
+    } else if (input.wasPressed('escape')) {
+      audio.uiSelect();
+      hud.innerHTML = '';
+      titleOpen = false;
+      openSettings();
+    }
+    planet.update(dt * 0.5);
+    chaseCamera.update(dt, state);
+    return;
+  }
+
+  if (state.phase === PHASES.HANGAR) {
+    if (!hangarOpen) openHangar();
+    for (let i = 1; i <= 9; i += 1) {
+      if (input.wasPressed(String(i))) {
+        const ids = Object.keys({}.constructor === Object.constructor ? {} : {});
+        // numeric key purchase
+        const allIds = Array.from(hud.querySelectorAll('.hangar-card')).map((el) => el.dataset.hangarId);
+        const id = allIds[i - 1];
+        if (id) {
+          if (meta.purchase(id)) audio.uiSelect();
+          else audio.ui();
+          openHangar();
+        }
+        break;
+      }
+    }
+    if (input.wasPressed('escape') || input.wasPressed('h')) {
+      audio.uiSelect();
+      hud.innerHTML = '';
+      hangarOpen = false;
+      openTitle();
+    }
+    planet.update(dt * 0.5);
+    chaseCamera.update(dt, state);
+    return;
+  }
+
+  if (state.phase === PHASES.SETTINGS) {
+    if (!settingsOpen) openSettings();
+    if (input.wasPressed('escape')) {
+      audio.uiSelect();
+      hud.innerHTML = '';
+      settingsOpen = false;
+      openTitle();
+    }
+    planet.update(dt * 0.5);
+    chaseCamera.update(dt, state);
+    return;
+  }
+
+  if (state.phase === PHASES.OVER) {
+    if (input.wasPressed('r')) {
+      resetGame();
+      return;
+    }
+    if (input.wasPressed('t') || input.wasPressed('escape')) {
+      hud.innerHTML = '';
+      openTitle();
+      return;
+    }
+  } else if (input.wasPressed('r') && state.phase === PHASES.OVER) {
     resetGame();
     return;
   }
@@ -822,11 +1089,30 @@ function update(dt) {
 
   state.now += dt;
   state.skills.update(dt, state);
+
+  if (state.timeScaleTimer > 0) {
+    state.timeScaleTimer = Math.max(0, state.timeScaleTimer - dt);
+  }
   if (state.flags.timeDilationUntil > state.now) {
     state.timeScale = Math.min(state.timeScale ?? 1, 0.4);
-  } else {
-    state.timeScale += (1 - (state.timeScale ?? 1)) * Math.min(1, dt * 3);
+  } else if (state.timeScaleTimer <= 0) {
+    state.timeScale += ((state.timeScaleTarget ?? 1) - (state.timeScale ?? 1)) * Math.min(1, dt * 3);
   }
+
+  if (state.damageFlash > 0) {
+    state.damageFlash = Math.max(0, state.damageFlash - dt * 0.8);
+    if (damageFlashEl) damageFlashEl.style.background = `rgba(255, 77, 109, ${state.damageFlash.toFixed(3)})`;
+  } else if (damageFlashEl && damageFlashEl.style.background !== 'rgba(255, 77, 109, 0)') {
+    damageFlashEl.style.background = 'rgba(255, 77, 109, 0)';
+  }
+
+  rollWaveModifier();
+  clearWaveModifier();
+
+  if (state.currentBiome?.id) music.setBiome(state.currentBiome.id);
+  music.setBossLayer(state.phase === PHASES.BOSS && state.activeBoss?.alive);
+  music.update(dt, state);
+
   if (state.flags.thrustBoostUntil <= state.now) {
     ship.thrustMul = 1;
   }
@@ -850,6 +1136,9 @@ function update(dt) {
     stageSystem.advanceBiome(state);
   }
   if ((state.phase === PHASES.PLAY || state.phase === PHASES.BOSS) && input.wasPressed(' ')) {
+    if ((state.ultimateCharge ?? 0) >= 100) {
+      audio.ultimate();
+    }
     state.ultimates.activate(state);
   }
   if (input.wasPressed('q')) {
@@ -957,7 +1246,22 @@ function update(dt) {
   }
 }
 
-function render() {
+let fpsAccum = 0;
+let fpsCount = 0;
+let fpsTimer = 0;
+function render(dt) {
+  if (settings.showFps && fpsEl) {
+    fpsAccum += dt ?? 0;
+    fpsCount += 1;
+    fpsTimer += dt ?? 0;
+    if (fpsTimer > 0.5) {
+      const fps = Math.round(fpsCount / fpsAccum);
+      fpsEl.textContent = `${fps} FPS`;
+      fpsAccum = 0;
+      fpsCount = 0;
+      fpsTimer = 0;
+    }
+  }
   renderer.render(scene, camera);
 }
 

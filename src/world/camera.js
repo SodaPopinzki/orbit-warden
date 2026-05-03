@@ -43,13 +43,9 @@ export class ChaseCamera {
       }
     }
 
-    if (state?.shake?.duration > 0) {
-      state.shake.duration = Math.max(0, state.shake.duration - dt);
-      const shakeScale = (state.shake.intensity / 100) * (state.shake.duration > 0 ? 1 : 0);
-      this.camera.position.addScaledVector(up, (Math.random() * 2 - 1) * shakeScale);
-      if (state.shake.duration <= 0) {
-        state.shake.intensity = 0;
-      }
+    if (state?.shake?.applyTo) {
+      state.shake.update(dt);
+      state.shake.applyTo(this.camera, up);
     }
 
     this.camera.up.copy(cameraUp);
