@@ -13,12 +13,14 @@ export class Pickup {
     this.value = value;
     this.attracted = false;
     this.alive = true;
+    this.collected = false;
     this.lifetime = 12;
+    const color = type === 'lattice_shard' ? 0xffd166 : XP_COLOR;
 
     const geometry = new THREE.SphereGeometry(0.3, 12, 8);
     const material = new THREE.MeshStandardMaterial({
-      color: XP_COLOR,
-      emissive: XP_COLOR,
+      color,
+      emissive: color,
       emissiveIntensity: 0.75,
       roughness: 0.4,
     });
@@ -58,6 +60,7 @@ export class Pickup {
     const collectRadius = (ship.radius ?? ship.getRadius?.() ?? 2) + 0.5;
     if (ship.position.distanceTo(this.position) < collectRadius) {
       this.alive = false;
+      this.collected = true;
       return this.value;
     }
 

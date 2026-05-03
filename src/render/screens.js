@@ -1,4 +1,4 @@
-import { ALERT_COLOR } from '../config.js';
+import { ACCENT_COLOR, ALERT_COLOR } from '../config.js';
 
 function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -21,6 +21,25 @@ export function drawGameOver(root, state) {
           <div><dt>High Score</dt><dd>${state.highScore}</dd></div>
         </dl>
         <p>PRESS R TO RESTART</p>
+      </div>
+    </div>
+  `;
+}
+
+export function drawStageClear(root, state) {
+  const stageNumber = (state.currentStage ?? 0) + 1;
+  const stats = state.stageClearStats ?? {};
+  root.innerHTML = `
+    <div class="stage-clear-backdrop">
+      <div class="stage-clear-panel">
+        <h1 style="color:#${ACCENT_COLOR.toString(16).padStart(6, '0')}">STAGE ${stageNumber} COMPLETE</h1>
+        <dl>
+          <div><dt>Time</dt><dd>${formatTime(stats.time ?? state.stageTimer ?? 0)}</dd></div>
+          <div><dt>Kills</dt><dd>${stats.kills ?? 0}</dd></div>
+          <div><dt>XP Earned</dt><dd>${stats.xp ?? 0}</dd></div>
+          <div><dt>Gold Earned</dt><dd>${stats.gold ?? 0}</dd></div>
+        </dl>
+        <p>PRESS SPACE TO CONTINUE</p>
       </div>
     </div>
   `;

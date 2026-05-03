@@ -3,12 +3,14 @@ import { BULLET_SPEED, CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, SHIP_HP_
 import { InputSystem } from './core/input.js';
 import { startLoop } from './core/gameLoop.js';
 import { GameState, PHASES } from './core/state.js';
+import { BIOMES } from './data/biomes.js';
 import { Pickup } from './entities/pickup.js';
 import { Ship } from './entities/ship.js';
 import { drawHUD } from './render/hud.js';
-import { drawGameOver } from './render/screens.js';
+import { drawGameOver, drawStageClear } from './render/screens.js';
 import { drawUpgradeScreen } from './render/upgradeScreen.js';
-import { bulletsVsEnemies, novaVsEnemies, shipVsEnemies } from './systems/collision.js';
+import { bulletsVsEnemies, enemyProjectilesVsShip, novaVsEnemies, shipVsEnemies } from './systems/collision.js';
+import { StageSystem } from './systems/stages.js';
 import { UpgradeSystem } from './systems/upgrades.js';
 import { XPSystem } from './systems/xp.js';
 import { ChaseCamera } from './world/camera.js';
@@ -20,7 +22,7 @@ const app = document.querySelector('#app');
 const hud = document.querySelector('#hud');
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x07071f, 0.0017);
+scene.fog = new THREE.Fog(BIOMES[0].fogColor, BIOMES[0].fogNear, BIOMES[0].fogFar);
 
 const camera = new THREE.PerspectiveCamera(
   CAMERA_BOOT_FOV,
@@ -50,7 +52,14 @@ const planet = new Planet(scene);
 const starfield = new Starfield(scene);
 const ship = new Ship(scene, planet);
 const chaseCamera = new ChaseCamera(camera, ship);
+const stageSystem = new StageSystem();
 state.init(scene, planet, ship);
+stageSystem.start(state, {
+  scene,
+  planet,
+  ambientLight: hemiLight,
+  sunLight,
+});
 let levelUpOpen = false;
 
 input.attach();
@@ -85,6 +94,10 @@ function pruneActors(collection) {
 }
 
 function xpForEnemy(enemy) {
+  if (enemy.isElite) {
+    return null;
+  }
+
   if (enemy.sizeTier === 'small') {
     return { type: 'xp_small', value: 1 };
   }
@@ -96,6 +109,10 @@ function xpForEnemy(enemy) {
   return { type: 'xp_large', value: 3 };
 }
 
+function dropPickup(type, value, position) {
+  state.pickups.push(new Pickup(scene, planet, position, type, value));
+}
+
 function handleEnemyDeath(enemy) {
   state.score += (enemy.def.scoreValue ?? 20) * state.combo.value;
   state.combo.value = Math.min(state.combo.value + 1, state.combo.max);
@@ -104,7 +121,20 @@ function handleEnemyDeath(enemy) {
   state.kills += 1;
 
   const xp = xpForEnemy(enemy);
-  state.pickups.push(new Pickup(scene, planet, enemy.position, xp.type, xp.value));
+  if (xp) {
+    dropPickup(xp.type, xp.value, enemy.position);
+  }
+
+  if (enemy.isElite) {
+    dropPickup('xp_medium', 2, enemy.position);
+    for (let i = 0; i < 5; i += 1) {
+      dropPickup('xp_small', 1, enemy.position);
+    }
+    if (state.random.next() < 0.25) {
+      dropPickup('lattice_shard', 1, enemy.position);
+    }
+  }
+
   state.effects.spawn(enemy.position, 8 + Math.floor(state.random.next() * 11), {
     color: enemy.def.color,
     life: 0.55,
@@ -113,6 +143,7 @@ function handleEnemyDeath(enemy) {
   });
 
   state.enemies.push(...enemy.split(() => state.random.next()));
+  enemy.spawnDeathTrigger(state);
 }
 
 function applyProjectileHits(hits) {
@@ -138,7 +169,7 @@ function handleShipDamage() {
     }
   }
 
-  const damage = hits.reduce((total, enemy) => total + (enemy.def.dmg ?? 0), 0);
+  const damage = hits.reduce((total, enemy) => total + (enemy.damage ?? enemy.def.dmg ?? 0), 0);
   if (ship.takeDamage(damage, state.now)) {
     state.effects.spawn(ship.position, 14, {
       color: 0xff4d6d,
@@ -146,6 +177,20 @@ function handleShipDamage() {
       speed: 8,
       size: 1.1,
     });
+  }
+}
+
+function handleEnemyProjectileDamage() {
+  const hits = enemyProjectilesVsShip(state.projectiles, ship, state.now);
+  for (const projectile of hits) {
+    if (ship.takeDamage(projectile.damage, state.now)) {
+      state.effects.spawn(ship.position, 8, {
+        color: 0xff4d6d,
+        life: 0.3,
+        speed: 7,
+        size: 0.9,
+      });
+    }
   }
 }
 
@@ -274,6 +319,7 @@ function resetGame() {
   disposeActors(state.enemies);
   disposeActors(state.projectiles);
   disposeActors(state.pickups);
+  disposeActors(state.hazards);
   state.phase = PHASES.PLAY;
   state.now = 0;
   state.startedAt = 0;
@@ -282,15 +328,27 @@ function resetGame() {
   state.enemies = [];
   state.projectiles = [];
   state.pickups = [];
+  state.hazards = [];
   state.combo = { value: 1, timer: 0, lastIncrementAt: 0, max: 10 };
   state.shotsFired = 0;
   state.shotsHit = 0;
   state.kills = 0;
   state.lives = 3;
   state.wave = 1;
+  state.gold = 0;
+  state.latticeShards = 0;
+  state.endless = false;
+  state.stageClearStats = null;
   state.director.spawnTimer = 0;
+  state.director.eliteTimer = 90;
   state.weapons = new state.weapons.constructor();
   state.weapons.add('auto_cannon', state);
+  stageSystem.start(state, {
+    scene,
+    planet,
+    ambientLight: hemiLight,
+    sunLight,
+  });
   ship.heading = 0;
   ship.respawn(state.spawnPosition, state.now);
   state.highScore = Number.parseInt(localStorage.getItem('orbitWarden:hs') ?? '0', 10) || 0;
@@ -331,6 +389,18 @@ function update(dt) {
     return;
   }
 
+  if (state.stagePhase === 'CLEAR' && input.wasPressed(' ')) {
+    stageSystem.advanceBiome(state);
+  }
+  stageSystem.update(dt, state);
+
+  if (state.stagePhase === 'CLEAR') {
+    state.effects.update(dt);
+    chaseCamera.update(dt);
+    drawStageClear(hud, state);
+    return;
+  }
+
   updateRunTimers();
   updateDashInput();
   ship.update(dt, input, state.now, planet, {
@@ -345,15 +415,22 @@ function update(dt) {
   for (const projectile of state.projectiles) {
     projectile.update(dt, planet);
   }
+  for (const hazard of state.hazards) {
+    hazard.update(dt, ship, state.now);
+  }
 
   applyProjectileHits(bulletsVsEnemies(state.projectiles, state.enemies));
   applyProjectileHits(novaVsEnemies(state.projectiles, state.enemies));
+  handleEnemyProjectileDamage();
   handleShipDamage();
   handleLives();
 
   for (const pickup of state.pickups) {
     const gained = pickup.update(dt, ship, state.xpPickupRadius);
-    if (gained > 0) {
+    if (pickup.collected && pickup.type === 'lattice_shard') {
+      state.latticeShards += gained;
+      pickup.collected = false;
+    } else if (gained > 0) {
       state.xp.add(gained);
     }
   }
@@ -362,6 +439,7 @@ function update(dt) {
   state.enemies = pruneActors(state.enemies);
   state.projectiles = pruneActors(state.projectiles);
   state.pickups = pruneActors(state.pickups);
+  state.hazards = pruneActors(state.hazards);
 
   if (state.xp.pendingLevelUp && state.phase === PHASES.PLAY) {
     openLevelUpDraft();

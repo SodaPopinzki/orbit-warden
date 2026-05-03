@@ -29,6 +29,7 @@ export class GameState {
     this.enemies = [];
     this.projectiles = [];
     this.pickups = [];
+    this.hazards = [];
     this.particles = [];
     this.random = new Random(2);
     this.director = new SpawnDirector();
@@ -60,6 +61,17 @@ export class GameState {
     this.lives = 3;
     this.startedAt = 0;
     this.wave = 1;
+    this.gold = 0;
+    this.latticeShards = 0;
+    this.currentStage = 0;
+    this.stageTimer = 0;
+    this.stageRemaining = 0;
+    this.stagePhase = 'INTRO';
+    this.currentBiome = null;
+    this.stageSystem = null;
+    this.stageStartStats = null;
+    this.stageClearStats = null;
+    this.endless = false;
     this.spawnPosition = null;
     this.nextWaveShieldAt = 60;
     this.nextOverdriveAt = 8;

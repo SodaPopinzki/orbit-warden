@@ -2,7 +2,7 @@ export function bulletsVsEnemies(projectiles, enemies) {
   const hits = [];
 
   for (const projectile of projectiles) {
-    if (!projectile.alive || projectile.isNova) {
+    if (!projectile.alive || projectile.isNova || projectile.faction === 'enemy') {
       continue;
     }
 
@@ -33,6 +33,26 @@ export function bulletsVsEnemies(projectiles, enemies) {
           break;
         }
       }
+    }
+  }
+
+  return hits;
+}
+
+export function enemyProjectilesVsShip(projectiles, ship, now) {
+  if (!ship?.alive || ship.invulnerableUntil > now) {
+    return [];
+  }
+
+  const hits = [];
+  for (const projectile of projectiles) {
+    if (!projectile.alive || projectile.faction !== 'enemy') {
+      continue;
+    }
+
+    if (ship.position.distanceTo(projectile.position) < ship.getRadius() + projectile.getRadius()) {
+      hits.push(projectile);
+      projectile.alive = false;
     }
   }
 
@@ -83,6 +103,7 @@ export class CollisionSystem {
       projectileHits: bulletsVsEnemies(state.projectiles, state.enemies),
       novaHits: novaVsEnemies(state.projectiles, state.enemies),
       shipHits: shipVsEnemies(state.ship, state.enemies, state.now),
+      enemyProjectileHits: enemyProjectilesVsShip(state.projectiles, state.ship, state.now),
     };
   }
 }
