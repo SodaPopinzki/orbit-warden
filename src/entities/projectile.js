@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ACCENT_COLOR, BULLET_LIFETIME, BULLET_SPEED, XP_COLOR } from '../config.js';
+import { ACCENT_COLOR, ALERT_COLOR, BULLET_LIFETIME, BULLET_SPEED, XP_COLOR } from '../config.js';
 import {
   greatCircleStep,
   headingToTangent,
@@ -48,6 +48,7 @@ export class Projectile {
     this.turnRate = options.turnRate ?? 0;
     this.isNova = options.isNova ?? false;
     this.isOrbital = options.isOrbital ?? false;
+    this.faction = options.faction ?? 'player';
     this.maxRadius = options.maxRadius ?? 0;
     this.age = 0;
     this.initialLifetime = this.lifetime;
@@ -55,9 +56,12 @@ export class Projectile {
     this.contactCooldown = options.contactCooldown ?? 0;
     this.spawnedAt = options.spawnedAt ?? 0;
 
+    const projectileColor = options.color
+      ?? (this.faction === 'enemy' ? ALERT_COLOR : (weaponType === 'nova' ? XP_COLOR : ACCENT_COLOR));
+
     const material = new THREE.MeshStandardMaterial({
-      color: weaponType === 'nova' ? XP_COLOR : ACCENT_COLOR,
-      emissive: weaponType === 'nova' ? XP_COLOR : ACCENT_COLOR,
+      color: projectileColor,
+      emissive: projectileColor,
       emissiveIntensity: weaponType === 'nova' ? 1.2 : 0.9,
       roughness: 0.35,
       transparent: weaponType === 'nova',

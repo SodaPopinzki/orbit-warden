@@ -99,6 +99,33 @@ body {
   transform-origin: center;
 }
 
+.stage-countdown {
+  color: #d9fbff;
+  font-size: 0.82rem;
+}
+
+.stage-track {
+  width: min(34vw, 280px);
+  height: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(125, 249, 255, 0.45);
+  border-radius: 3px;
+  background: rgba(4, 12, 24, 0.72);
+}
+
+.stage-fill {
+  height: 100%;
+  background: #7df9ff;
+  transition: width 160ms linear;
+}
+
+.hud-shards {
+  margin-top: 0.35rem;
+  color: #ffd166;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
 .combo-pulse {
   animation: comboPulse 180ms ease-out;
 }
@@ -255,7 +282,8 @@ body {
   }
 }
 
-.game-over-backdrop {
+.game-over-backdrop,
+.stage-clear-backdrop {
   position: fixed;
   inset: 0;
   display: grid;
@@ -264,7 +292,8 @@ body {
   pointer-events: none;
 }
 
-.game-over-panel {
+.game-over-panel,
+.stage-clear-panel {
   display: grid;
   min-width: min(90vw, 420px);
   gap: 1.1rem;
@@ -275,27 +304,32 @@ body {
   text-align: center;
 }
 
-.game-over-panel h1 {
+.game-over-panel h1,
+.stage-clear-panel h1 {
   font-size: clamp(2.2rem, 7vw, 4.6rem);
   letter-spacing: 0;
 }
 
-.game-over-panel dl {
+.game-over-panel dl,
+.stage-clear-panel dl {
   display: grid;
   gap: 0.45rem;
 }
 
-.game-over-panel dl div {
+.game-over-panel dl div,
+.stage-clear-panel dl div {
   display: flex;
   justify-content: space-between;
   gap: 2rem;
 }
 
-.game-over-panel dd {
+.game-over-panel dd,
+.stage-clear-panel dd {
   font-weight: 800;
 }
 
-.game-over-panel p {
+.game-over-panel p,
+.stage-clear-panel p {
   color: #ffd166;
   font-weight: 800;
   animation: restartPulse 1s ease-in-out infinite;

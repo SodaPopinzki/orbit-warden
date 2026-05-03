@@ -161,19 +161,19 @@ export class Ship {
     this.mesh.lookAt(this.position.clone().add(this.forward));
   }
 
-  takeDamage(amount, now) {
-    if (this.invulnerableUntil > now || !this.alive) {
+  takeDamage(amount, now, options = {}) {
+    if ((this.invulnerableUntil > now && !options.ignoreInvulnerability) || !this.alive) {
       return false;
     }
 
-    if (this.shieldHp > 0) {
+    if (this.shieldHp > 0 && !options.ignoreShield) {
       this.shieldHp -= 1;
-      this.invulnerableUntil = now + 0.25;
+      this.invulnerableUntil = now + (options.invulnerableSeconds ?? 0.25);
       return true;
     }
 
     this.hp -= amount;
-    this.invulnerableUntil = now + SHIP_RESPAWN_INVULN;
+    this.invulnerableUntil = now + (options.invulnerableSeconds ?? SHIP_RESPAWN_INVULN);
 
     if (this.hp <= 0) {
       this.hp = 0;

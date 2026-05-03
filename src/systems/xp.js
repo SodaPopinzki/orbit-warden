@@ -4,6 +4,7 @@ export class XPSystem {
     this.level = 1;
     this.xpToNext = 8;
     this.pendingLevelUp = false;
+    this.totalEarned = 0;
   }
 
   curve(level) {
@@ -11,6 +12,7 @@ export class XPSystem {
   }
 
   add(amount) {
+    this.totalEarned += amount;
     this.xp += amount;
 
     while (this.xp >= this.xpToNext) {
