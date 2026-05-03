@@ -116,7 +116,7 @@ export class Ship {
     const forward = this.forward;
 
     if (input.isDown('w') || input.isDown('arrowup')) {
-      this.velocity.addScaledVector(forward, SHIP_THRUST * dt);
+      this.velocity.addScaledVector(forward, SHIP_THRUST * (mods.thrustMul ?? this.thrustMul ?? 1) * dt);
     }
 
     if (input.isDown('s') || input.isDown('arrowdown')) {

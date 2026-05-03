@@ -3,13 +3,19 @@ import { ParticleSystem } from '../systems/effects.js';
 import { UpgradeSystem } from '../systems/upgrades.js';
 import { WeaponManager } from '../systems/weapons.js';
 import { XPSystem } from '../systems/xp.js';
+import { createRelicCollection } from '../data/relics.js';
 import { Random } from '../utils/random.js';
 import { BULLET_SPEED, SHIP_HP_BASE, SHIP_MAX_SPEED } from '../config.js';
+import { EvolutionSystem } from '../systems/evolutions.js';
+import { SkillManager } from '../systems/skills.js';
+import { UltimateManager } from '../systems/ultimates.js';
 
 export const PHASES = {
   TITLE: 'TITLE',
   PLAY: 'PLAY',
   LEVELUP: 'LEVELUP',
+  ULTIMATE: 'ULTIMATE',
+  RELIC: 'RELIC',
   BOSS: 'BOSS',
   OVER: 'OVER',
   HANGAR: 'HANGAR',
@@ -31,12 +37,20 @@ export class GameState {
     this.pickups = [];
     this.hazards = [];
     this.particles = [];
+    this.activeBoss = null;
+    this.bosses = null;
+    this.pendingRelics = [];
     this.random = new Random(2);
     this.director = new SpawnDirector();
     this.effects = null;
+    this.activeEffects = [];
     this.weapons = new WeaponManager();
     this.upgrades = new UpgradeSystem();
+    this.evolutions = new EvolutionSystem();
+    this.skills = new SkillManager();
+    this.ultimates = new UltimateManager();
     this.passives = { owned: [] };
+    this.relics = createRelicCollection();
     this.flags = {
       dashAvailable: false,
       homingBullets: false,
@@ -44,6 +58,8 @@ export class GameState {
       shieldOnWaveStart: false,
       shipMassDamage: false,
       warpCoil: false,
+      rareDraftBias: false,
+      echoCrystal: false,
     };
     this.shipMods = {
       maxSpeed: SHIP_MAX_SPEED,
@@ -53,7 +69,13 @@ export class GameState {
       cooldownMul: 1,
       cooldownBurstUntil: 0,
       beamPierce: 0,
+      cascadeBonus: 1,
+      evolutionDamageMul: 1,
+      singularityMul: 1,
+      aoeRadiusMul: 1,
+      bossDamageMul: 1,
     };
+    this.maxWeapons = 6;
     this.combo = { value: 1, timer: 0, lastIncrementAt: 0, max: 10 };
     this.shotsFired = 0;
     this.shotsHit = 0;
@@ -63,6 +85,13 @@ export class GameState {
     this.wave = 1;
     this.gold = 0;
     this.latticeShards = 0;
+    this.ultimateCharge = 0;
+    this.ultimateDraft = [];
+    this.ultimateSelectionOffered = false;
+    this.timeScale = 1;
+    this.ultimateChargeMul = 1;
+    this.goldDropMul = 1;
+    this.killsForChrono = 0;
     this.currentStage = 0;
     this.stageTimer = 0;
     this.stageRemaining = 0;
@@ -79,6 +108,19 @@ export class GameState {
     this.dashCdUntil = 0;
     this.dashBoostUntil = 0;
     this.shieldOnWaveStart = false;
+    this.echoCrystalHits = 0;
+    this.bossIntroUntil = 0;
+    this.bossIntroStartedAt = 0;
+    this.cameraTilt = null;
+    this.cameraZoomPulse = null;
+    this.shake = {
+      intensity: 0,
+      duration: 0,
+      add: (intensity, duration) => {
+        this.shake.intensity = Math.max(this.shake.intensity, intensity);
+        this.shake.duration = Math.max(this.shake.duration, duration);
+      },
+    };
   }
 
   init(scene, planet, ship) {

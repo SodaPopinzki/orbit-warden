@@ -1,2 +1,166 @@
-// Boss data: phase timings, health, attacks, and rewards. Implemented in Prompt 7.
-export const BOSSES = [];
+// Boss data: phase timings, health, attacks, and rewards.
+export const BOSSES = [
+  {
+    id: 'reef_crown',
+    name: 'Reef Crown',
+    hp: 650,
+    scale: 1,
+    color: 0x32f0c8,
+    speed: 6.5,
+    touchDamage: 14,
+    attackCooldown: 1.15,
+    introMusic: 'reef',
+    deathDropGold: 200,
+    deathDropXp: 80,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['claw_slam', 'tail_sweep', 'spawn_minions'], spawnsPer: { skim_drone: 2 } },
+      { hpThreshold: 0.66, attacks: ['claw_slam', 'tail_sweep', 'spinning_charge'], spawnsPer: { splitter: 2 } },
+      { hpThreshold: 0.33, attacks: ['claw_slam', 'spinning_charge', 'spawn_minions'], spawnsPer: { skim_drone: 4, splitter: 1 } },
+    ],
+    attackStats: {
+      claw_slam: { telegraph: 0.8, range: 24, arc: 1.05, damage: 24, radius: 8 },
+      tail_sweep: { duration: 1.2, arc: 3.14, pulses: 7, damage: 13, speed: 32, radius: 0.5 },
+      spawn_minions: { countMultiplier: 1, radius: 18 },
+      spinning_charge: { duration: 1.15, speed: 34, spikeEvery: 0.18, spikeRadius: 2.2, spikeDamage: 6 },
+    },
+  },
+  {
+    id: 'glacier_mantis',
+    name: 'Glacier Mantis',
+    hp: 780,
+    scale: 1.05,
+    color: 0xa9ddff,
+    speed: 7.2,
+    touchDamage: 16,
+    attackCooldown: 1.05,
+    introMusic: 'glacier',
+    deathDropGold: 240,
+    deathDropXp: 95,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['claw_slam', 'sniper_laser', 'spawn_minions'], spawnsPer: { frost_sentinel: 1 } },
+      { hpThreshold: 0.66, attacks: ['sniper_laser', 'spinning_charge', 'claw_slam'], spawnsPer: { armored: 2 } },
+      { hpThreshold: 0.33, attacks: ['spinning_charge', 'sniper_laser', 'spawn_minions'], spawnsPer: { frost_sentinel: 2, armored: 2 } },
+    ],
+    attackStats: {
+      claw_slam: { telegraph: 0.8, range: 22, arc: 0.85, damage: 28, radius: 7 },
+      sniper_laser: { telegraph: 0.65, prediction: 0.5, damage: 24, speed: 70, radius: 0.42 },
+      spawn_minions: { countMultiplier: 1, radius: 20 },
+      spinning_charge: { duration: 1.25, speed: 38, spikeEvery: 0.22, spikeRadius: 2.4, spikeDamage: 7 },
+    },
+  },
+  {
+    id: 'pyrohydra',
+    name: 'Pyrohydra',
+    hp: 900,
+    scale: 1.08,
+    color: 0xff6a2a,
+    speed: 5.8,
+    touchDamage: 18,
+    attackCooldown: 0.95,
+    introMusic: 'pyro',
+    deathDropGold: 280,
+    deathDropXp: 110,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['tail_sweep', 'sniper_laser', 'spawn_minions'], spawnsPer: { lava_bomb: 2 } },
+      { hpThreshold: 0.66, attacks: ['petal_spiral', 'tail_sweep', 'spinning_charge'], spawnsPer: { magma_wraith: 1 } },
+      { hpThreshold: 0.33, attacks: ['head_split', 'petal_spiral', 'sniper_laser'], spawnsPer: { lava_bomb: 3, magma_wraith: 1 } },
+    ],
+    attackStats: {
+      tail_sweep: { duration: 1.15, arc: 3.14, pulses: 8, damage: 15, speed: 34, radius: 0.48 },
+      sniper_laser: { telegraph: 0.55, prediction: 0.5, damage: 22, speed: 76, radius: 0.36 },
+      spawn_minions: { countMultiplier: 1, radius: 17 },
+      spinning_charge: { duration: 1, speed: 33, spikeEvery: 0.16, spikeRadius: 2.1, spikeDamage: 8 },
+      petal_spiral: { count: 16, damage: 11, speed: 24, radius: 0.32, lifetime: 3.2 },
+      head_split: { count: 1, hpMultiplier: 0.16, scaleMultiplier: 0.42, damage: 10, splitDistance: 9 },
+    },
+  },
+  {
+    id: 'mother_bloom',
+    name: 'Mother Bloom',
+    hp: 1040,
+    scale: 1.12,
+    color: 0xff8edb,
+    speed: 0,
+    touchDamage: 12,
+    attackCooldown: 1.1,
+    stationary: true,
+    introMusic: 'bloom',
+    deathDropGold: 320,
+    deathDropXp: 130,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['petal_spiral', 'seedling_plant', 'spawn_minions'], spawnsPer: { spore: 4 } },
+      { hpThreshold: 0.66, attacks: ['seedling_plant', 'petal_spiral', 'lightning_zone'], spawnsPer: { vine_stalker: 1, spore: 4 } },
+      { hpThreshold: 0.33, attacks: ['petal_spiral', 'seedling_plant', 'spawn_minions'], spawnsPer: { vine_stalker: 3 } },
+    ],
+    attackStats: {
+      petal_spiral: { count: 16, damage: 10, speed: 22, radius: 0.3, lifetime: 3.5 },
+      seedling_plant: { count: 4, growSeconds: 4, radius: 20, enemyType: 'vine_stalker' },
+      spawn_minions: { countMultiplier: 1, radius: 20 },
+      lightning_zone: { telegraph: 0.45, duration: 6, strikeEvery: 0.4, radius: 15, damage: 7 },
+    },
+  },
+  {
+    id: 'tempest_lord',
+    name: 'Tempest Lord',
+    hp: 1180,
+    scale: 1.18,
+    color: 0x7aa7ff,
+    speed: 9.2,
+    touchDamage: 18,
+    attackCooldown: 0.9,
+    hoverHeight: 12,
+    introMusic: 'tempest',
+    deathDropGold: 380,
+    deathDropXp: 150,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['lightning_zone', 'tail_sweep', 'sniper_laser'], spawnsPer: { storm_drone: 2 } },
+      { hpThreshold: 0.66, attacks: ['rotation_tilt', 'lightning_zone', 'spinning_charge'], spawnsPer: { storm_drone: 3 } },
+      { hpThreshold: 0.33, attacks: ['rotation_tilt', 'lightning_zone', 'sniper_laser'], spawnsPer: { storm_drone: 4, cluster_mine: 2 } },
+    ],
+    attackStats: {
+      lightning_zone: { telegraph: 0.35, duration: 6, strikeEvery: 0.4, radius: 15, damage: 8 },
+      tail_sweep: { duration: 1, arc: 3.14, pulses: 7, damage: 14, speed: 38, radius: 0.45 },
+      sniper_laser: { telegraph: 0.5, prediction: 0.5, damage: 25, speed: 82, radius: 0.34 },
+      spinning_charge: { duration: 1.1, speed: 42, spikeEvery: 0.18, spikeRadius: 2, spikeDamage: 8 },
+      rotation_tilt: { duration: 1, angle: 0.7853981634 },
+    },
+  },
+  {
+    id: 'voidwalker',
+    name: 'Voidwalker',
+    hp: 1550,
+    scale: 1.25,
+    color: 0xb15cff,
+    speed: 8.4,
+    touchDamage: 22,
+    attackCooldown: 0.85,
+    hoverHeight: 7,
+    introMusic: 'void',
+    deathDropGold: 500,
+    deathDropXp: 220,
+    phases: [
+      { hpThreshold: 1.0, attacks: ['sniper_laser', 'tail_sweep', 'lightning_zone'], spawnsPer: { void_rock: 2 } },
+      { hpThreshold: 0.66, attacks: ['fragment_split', 'sniper_laser', 'spinning_charge'], spawnsPer: { void_rock: 3, storm_drone: 2 } },
+      { hpThreshold: 0.33, attacks: ['minion_summon_all', 'lightning_zone', 'petal_spiral'], spawnsPer: { void_rock: 4, cluster_mine: 3 } },
+    ],
+    attackStats: {
+      sniper_laser: { telegraph: 0.45, prediction: 0.5, damage: 28, speed: 86, radius: 0.38 },
+      tail_sweep: { duration: 1.05, arc: 3.14, pulses: 9, damage: 17, speed: 40, radius: 0.5 },
+      lightning_zone: { telegraph: 0.32, duration: 6, strikeEvery: 0.4, radius: 15, damage: 9 },
+      spinning_charge: { duration: 1.15, speed: 44, spikeEvery: 0.14, spikeRadius: 2.2, spikeDamage: 9 },
+      fragment_split: { duration: 8, phantomOffset: 13, shootEvery: 0.75, damage: 13, speed: 34, radius: 0.3 },
+      minion_summon_all: { hpMultiplier: 0.11, scaleMultiplier: 0.34, damage: 9 },
+      petal_spiral: { count: 20, damage: 12, speed: 26, radius: 0.32, lifetime: 3.4 },
+    },
+  },
+];
+
+export const BOSS_DEFINITIONS = Object.fromEntries(BOSSES.map((boss) => [boss.id, boss]));
+
+export function bossForStage(stageIndex, endless = false) {
+  if (endless || stageIndex >= 5) {
+    return BOSS_DEFINITIONS.voidwalker;
+  }
+
+  return BOSSES[Math.max(0, Math.min(stageIndex, 4))];
+}

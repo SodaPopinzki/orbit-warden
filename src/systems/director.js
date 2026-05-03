@@ -46,7 +46,7 @@ export class Director {
   }
 
   update(dt, state) {
-    if (!this.scene || !this.planet || !state.ship || state.stagePhase === 'CLEAR') {
+    if (!this.scene || !this.planet || !state.ship || state.stagePhase === 'CLEAR' || state.stagePhase === 'BOSS') {
       return;
     }
 

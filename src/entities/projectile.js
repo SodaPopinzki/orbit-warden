@@ -28,6 +28,10 @@ function projectileGeometry(type) {
     return new THREE.IcosahedronGeometry(0.3, 0);
   }
 
+  if (type === 'singularity') {
+    return new THREE.SphereGeometry(0.65, 18, 12);
+  }
+
   return new THREE.SphereGeometry(0.15, 10, 8);
 }
 
@@ -55,6 +59,10 @@ export class Projectile {
     this.hitIds = new Set();
     this.contactCooldown = options.contactCooldown ?? 0;
     this.spawnedAt = options.spawnedAt ?? 0;
+    this.onHit = options.onHit ?? null;
+    this.onExpire = options.onExpire ?? null;
+    this.customUpdate = options.customUpdate ?? null;
+    this.hasTriggered = false;
 
     const projectileColor = options.color
       ?? (this.faction === 'enemy' ? ALERT_COLOR : (weaponType === 'nova' ? XP_COLOR : ACCENT_COLOR));
@@ -87,6 +95,12 @@ export class Projectile {
     }
 
     this.planet = planet;
+    if (this.customUpdate) {
+      this.customUpdate(this, dt, planet);
+      if (!this.alive) {
+        return;
+      }
+    }
     const center = planet.getCenter();
 
     if (this.isNova) {
@@ -97,6 +111,10 @@ export class Projectile {
       this.position.copy(projectToSurface(this.position, center, planet.getRadius() + PROJECTILE_HOVER));
       this.lifetime -= dt;
       this.alive = this.lifetime > 0;
+      if (!this.alive && this.onExpire && !this.hasTriggered) {
+        this.hasTriggered = true;
+        this.onExpire(this);
+      }
       this.orient();
       return;
     }
@@ -121,6 +139,10 @@ export class Projectile {
     this.position.copy(projectToSurface(this.position, center, planet.getRadius() + PROJECTILE_HOVER));
     this.lifetime -= dt;
     this.alive = this.lifetime > 0;
+    if (!this.alive && this.onExpire && !this.hasTriggered) {
+      this.hasTriggered = true;
+      this.onExpire(this);
+    }
     this.orient();
   }
 
@@ -159,6 +181,10 @@ export class Projectile {
 
     if (this.weaponType === 'frag') {
       return 0.3;
+    }
+
+    if (this.weaponType === 'singularity') {
+      return this.radius ?? 0.65;
     }
 
     return 0.2;

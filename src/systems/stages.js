@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BOSS_SPAWN_SECONDS } from '../config.js';
 import { BIOMES } from '../data/biomes.js';
 
 const TRANSITION_SECONDS = 1.5;
@@ -37,11 +38,11 @@ export class StageSystem {
     if (this.stagePhase === 'SURVIVE') {
       this.stageTimer += dt;
       const biome = this.getBiome();
-      if (!state.endless && this.stageTimer >= biome.duration) {
+      const duration = state.endless ? BOSS_SPAWN_SECONDS : biome.duration;
+      if (this.stageTimer >= duration) {
         this.stagePhase = 'BOSS';
-        this.stagePhase = 'CLEAR';
-        this.clearTimer = 0;
-        state.stageClearStats = this.stageStats(state);
+        state.phase = 'BOSS';
+        state.bosses?.spawnFor(this.currentStage, state);
       }
     } else if (this.stagePhase === 'CLEAR') {
       this.clearTimer += dt;
@@ -59,9 +60,10 @@ export class StageSystem {
     this.clearTimer = 0;
 
     if (this.currentStage >= BIOMES.length) {
-      this.currentStage = BIOMES.length - 1;
+      this.currentStage = BIOMES.length;
       state.endless = true;
       this.stagePhase = 'SURVIVE';
+      this.stageTimer = 0;
       this.syncState(state);
       return;
     }
@@ -166,7 +168,8 @@ export class StageSystem {
     }
 
     const biome = this.getBiome();
-    return Math.max(0, biome.duration - this.stageTimer);
+    const duration = this.currentStage >= BIOMES.length ? BOSS_SPAWN_SECONDS : biome.duration;
+    return Math.max(0, duration - this.stageTimer);
   }
 
   stageStats(state) {

@@ -63,6 +63,7 @@ export class Enemy {
     this.rotationSpeed = -1.5 + random() * 3;
     this.velocity = new THREE.Vector3();
     this.speedMultiplier = 1;
+    this.statusSpeedMul = 1;
     this.hpMultiplier = 1;
     this.fireTimer = (this.def.fireInterval ?? 1.8) * (0.45 + random() * 0.45);
     this.dashTimer = (this.def.dashInterval ?? 3) * (0.6 + random() * 0.4);
@@ -122,17 +123,30 @@ export class Enemy {
 
     const center = this.planet.getCenter();
     this.speedOverride = null;
+    this.statusSpeedMul = 1;
     this.flashTimer = Math.max(0, this.flashTimer - dt);
     this.material.emissiveIntensity = this.flashTimer > 0 ? 1.25 : 0.2;
+
+    if ((this.stunnedUntil ?? 0) > state.now) {
+      this.position.copy(projectToSurface(this.position, center, this.planet.getRadius() + HOVER_HEIGHT));
+      this.orient();
+      return;
+    }
+
+    if (state.flags?.nullField && state.ship?.alive && this.position.distanceTo(state.ship.position) <= 12) {
+      this.statusSpeedMul *= 0.5;
+    }
 
     if (this.def.behavior === 'drift') {
       this.heading += this.rotationSpeed * dt * 0.3;
     } else if (this.def.behavior === 'chase' && state.ship) {
-      const targetHeading = headingToward(this.position, state.ship.position, center);
+      const target = state.ghostDecoy?.active ? state.ghostDecoy.position : state.ship.position;
+      const targetHeading = headingToward(this.position, target, center);
       this.heading = lerpAngle(this.heading, targetHeading, Math.min(TURN_LERP_RATE * dt, 1));
       this.updateWhip(dt, state);
     } else if (this.def.behavior === 'turret' && state.ship) {
-      this.heading = headingToward(this.position, state.ship.position, center);
+      const target = state.ghostDecoy?.active ? state.ghostDecoy.position : state.ship.position;
+      this.heading = headingToward(this.position, target, center);
       this.updateFire(dt, state);
       this.velocity.set(0, 0, 0);
       this.position.copy(projectToSurface(this.position, center, this.planet.getRadius() + HOVER_HEIGHT));
@@ -203,7 +217,8 @@ export class Enemy {
   }
 
   updateCircle(dt, state, center) {
-    const targetHeading = headingToward(this.position, state.ship.position, center);
+    const target = state.ghostDecoy?.active ? state.ghostDecoy.position : state.ship.position;
+    const targetHeading = headingToward(this.position, target, center);
     const distance = this.position.distanceTo(state.ship.position);
     const desired = this.def.circleRadius ?? 12;
 
@@ -225,7 +240,8 @@ export class Enemy {
     }
 
     const center = this.planet.getCenter();
-    const heading = headingToward(this.position, state.ship.position, center);
+    const target = state.ghostDecoy?.active ? state.ghostDecoy.position : state.ship.position;
+    const heading = headingToward(this.position, target, center);
     state.projectiles.push(new Projectile(
       this.scene,
       this.planet,
@@ -353,7 +369,7 @@ export class Enemy {
   }
 
   getSpeed() {
-    return this.speedOverride ?? ((this.def.speed ?? 0) * this.speedMultiplier);
+    return this.speedOverride ?? ((this.def.speed ?? 0) * this.speedMultiplier * this.statusSpeedMul);
   }
 
   getRadius() {

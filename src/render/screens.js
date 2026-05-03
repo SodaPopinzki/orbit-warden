@@ -44,3 +44,106 @@ export function drawStageClear(root, state) {
     </div>
   `;
 }
+
+function colorHex(color) {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+export function bossIntroMarkup(state, boss) {
+  if (!boss || state.now > (state.bossIntroUntil ?? 0)) {
+    return '';
+  }
+
+  const progress = Math.max(0, Math.min(1, (state.now - state.bossIntroStartedAt) / 1.5));
+  return `
+    <section class="boss-intro" style="--boss-color:${colorHex(boss.def.color)}; --intro-progress:${progress}">
+      <div class="boss-intro-band">
+        <h1>${boss.name}</h1>
+        <p>PHASE 1</p>
+      </div>
+    </section>
+  `;
+}
+
+export function bossHpBarMarkup(state, boss) {
+  if (!boss?.alive) {
+    return '';
+  }
+
+  const actual = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+  state.bossHpDisplayed = state.bossHpDisplayed ?? actual;
+  state.bossHpDisplayed += (actual - state.bossHpDisplayed) * 0.18;
+  const phaseCount = boss.def.phases.length;
+  const pips = Array.from({ length: phaseCount }, (_, index) => (
+    `<span class="${index < boss.phase ? 'lit' : ''}"></span>`
+  )).join('');
+
+  return `
+    <section class="boss-hp" style="--boss-color:${colorHex(boss.def.color)}">
+      <div class="boss-hp-backdrop">
+        <div class="boss-hp-fill" style="width:${state.bossHpDisplayed * 100}%"></div>
+        <div class="boss-hp-label">
+          <strong>${boss.name}</strong>
+          <span>Phase ${boss.phase}</span>
+        </div>
+        <div class="boss-phase-pips">${pips}</div>
+      </div>
+    </section>
+  `;
+}
+
+export function drawBossIntro(root, state, boss) {
+  root.insertAdjacentHTML('beforeend', bossIntroMarkup(state, boss));
+}
+
+export function drawBossHpBar(root, state, boss) {
+  root.insertAdjacentHTML('beforeend', bossHpBarMarkup(state, boss));
+}
+
+export function drawRelicChoice(root, relics, onSelect) {
+  root.innerHTML = `
+    <section class="relic-overlay">
+      <h1>CHOOSE A RELIC</h1>
+      <div class="relic-cards">
+        ${relics.map((relic, index) => `
+          <button class="relic-card" data-relic-index="${index}">
+            <span>RARE RELIC</span>
+            <strong>${relic.name}</strong>
+            <p>${relic.description}</p>
+            <em>PRESS ${index + 1}</em>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+  `;
+
+  for (const button of root.querySelectorAll('[data-relic-index]')) {
+    button.addEventListener('click', () => {
+      onSelect(Number.parseInt(button.dataset.relicIndex, 10));
+    });
+  }
+}
+
+export function drawUltimateChoice(root, ultimates, onSelect) {
+  root.innerHTML = `
+    <section class="ultimate-overlay">
+      <h1>CHOOSE YOUR ULTIMATE</h1>
+      <div class="ultimate-cards">
+        ${ultimates.map((ultimate, index) => `
+          <button class="ultimate-card" data-ultimate-index="${index}">
+            <span>ULTIMATE ABILITY</span>
+            <strong>${ultimate.name}</strong>
+            <p>${ultimate.description}</p>
+            <em>PRESS ${index + 1}</em>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+  `;
+
+  for (const button of root.querySelectorAll('[data-ultimate-index]')) {
+    button.addEventListener('click', () => {
+      onSelect(Number.parseInt(button.dataset.ultimateIndex, 10));
+    });
+  }
+}

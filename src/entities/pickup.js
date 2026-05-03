@@ -15,7 +15,9 @@ export class Pickup {
     this.alive = true;
     this.collected = false;
     this.lifetime = 12;
-    const color = type === 'lattice_shard' ? 0xffd166 : XP_COLOR;
+    const color = type === 'lattice_shard'
+      ? 0xffd166
+      : (type === 'gold' ? 0xffb000 : XP_COLOR);
 
     const geometry = new THREE.SphereGeometry(0.3, 12, 8);
     const material = new THREE.MeshStandardMaterial({

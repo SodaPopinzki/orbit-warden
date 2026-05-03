@@ -1,4 +1,5 @@
 import { PASSIVE_DEFINITIONS, PASSIVES, RARITY_COLORS } from '../data/passives.js';
+import { SKILLS } from '../data/skills.js';
 import { WEAPON_DEFINITIONS, WEAPONS } from '../data/weapons.js';
 
 const CARD_WEIGHTS = {
@@ -49,6 +50,18 @@ function passiveCard(passive) {
   };
 }
 
+function skillCard(skill) {
+  return {
+    type: 'skill',
+    id: skill.id,
+    name: skill.name,
+    description: `Equip active skill. Cooldown: ${skill.cooldown}s.`,
+    rarity: 'Rare',
+    level: 1,
+    color: RARITY_COLORS.Rare,
+  };
+}
+
 function weightedBucket(buckets, random) {
   const available = Object.entries(buckets)
     .filter(([, cards]) => cards.length > 0)
@@ -76,6 +89,7 @@ export class UpgradeSystem {
     const equipped = state.weapons.equipped;
     const equippedIds = new Set(equipped.map((weapon) => weapon.id));
     const ownedPassives = new Set(state.passives.owned);
+    const equippedSkills = new Set(state.skills?.equipped?.map((skill) => skill.id) ?? []);
 
     const buckets = {
       weapon: [],
@@ -83,7 +97,7 @@ export class UpgradeSystem {
       skill: [],
     };
 
-    if (equipped.length < 6) {
+    if (equipped.length < (state.maxWeapons ?? 6)) {
       buckets.weapon.push(...WEAPONS
         .filter((weapon) => !equippedIds.has(weapon.id) && unlocked(weapon, state))
         .map((weapon) => weaponCard(weapon)));
@@ -97,6 +111,12 @@ export class UpgradeSystem {
       buckets.passive.push(...PASSIVES
         .filter((passive) => !ownedPassives.has(passive.id) && unlocked(passive, state))
         .map(passiveCard));
+    }
+
+    if ((state.skills?.equipped?.length ?? 0) < 4) {
+      buckets.skill.push(...SKILLS
+        .filter((skill) => !equippedSkills.has(skill.id) && skill.unlockCondition(state))
+        .map(skillCard));
     }
 
     const picked = [];
@@ -117,6 +137,19 @@ export class UpgradeSystem {
       }
     }
 
+    const evolutions = state.evolutions?.check(state) ?? [];
+    if (evolutions.length > 0) {
+      const evolution = evolutions[Math.floor(random() * evolutions.length)];
+      const existingIndex = picked.findIndex((card) => card.type === 'evolution');
+      if (existingIndex >= 0) {
+        picked[existingIndex] = evolution;
+      } else if (picked.length >= 3) {
+        picked[0] = evolution;
+      } else {
+        picked.push(evolution);
+      }
+    }
+
     this.cards = picked;
     return picked;
   }
@@ -128,7 +161,11 @@ export class UpgradeSystem {
 
     if (card.type === 'weapon') {
       const equipped = state.weapons.equipped.find((weapon) => weapon.id === card.id);
-      return equipped ? state.weapons.levelUp(card.id) : state.weapons.add(card.id, state);
+      const changed = equipped ? state.weapons.levelUp(card.id) : state.weapons.add(card.id, state);
+      if (changed && equipped && state.flags?.cascadeLens) {
+        state.shipMods.cascadeBonus = (state.shipMods.cascadeBonus ?? 1) * 1.05;
+      }
+      return changed;
     }
 
     if (card.type === 'passive') {
@@ -144,6 +181,14 @@ export class UpgradeSystem {
       passive.apply(state);
       state.passives.owned.push(card.id);
       return true;
+    }
+
+    if (card.type === 'skill') {
+      return state.skills.add(card.id, state);
+    }
+
+    if (card.type === 'evolution') {
+      return state.evolutions.apply(card.id, state);
     }
 
     return false;

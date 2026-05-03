@@ -9,3 +9,9 @@ export class Sfx {
     this.muted = muted;
   }
 }
+
+export const audio = {
+  bossSpawn() {},
+  bossPhase() {},
+  bossKill() {},
+};

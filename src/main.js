@@ -1,20 +1,26 @@
 import * as THREE from 'three';
-import { BULLET_SPEED, CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, SHIP_HP_BASE, SHIP_MAX_SPEED } from './config.js';
+import { BULLET_SPEED, CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, ENTITY_CAPS, SHIP_HP_BASE, SHIP_MAX_SPEED } from './config.js';
 import { InputSystem } from './core/input.js';
 import { startLoop } from './core/gameLoop.js';
 import { GameState, PHASES } from './core/state.js';
 import { BIOMES } from './data/biomes.js';
 import { Pickup } from './entities/pickup.js';
+import { Projectile } from './entities/projectile.js';
 import { Ship } from './entities/ship.js';
 import { drawHUD } from './render/hud.js';
-import { drawGameOver, drawStageClear } from './render/screens.js';
+import { ULTIMATES } from './data/ultimates.js';
+import { SKILLS } from './data/skills.js';
+import { draftRelics } from './data/relics.js';
+import { drawGameOver, drawRelicChoice, drawStageClear, drawUltimateChoice } from './render/screens.js';
 import { drawUpgradeScreen } from './render/upgradeScreen.js';
 import { bulletsVsEnemies, enemyProjectilesVsShip, novaVsEnemies, shipVsEnemies } from './systems/collision.js';
+import { BossSystem } from './systems/bosses.js';
 import { StageSystem } from './systems/stages.js';
 import { UpgradeSystem } from './systems/upgrades.js';
 import { XPSystem } from './systems/xp.js';
 import { ChaseCamera } from './world/camera.js';
 import { Planet } from './world/planet.js';
+import { greatCircleStep, headingToTangent, projectToSurface, surfaceTangent, tangentFrame } from './world/sphericalMath.js';
 import { Starfield } from './world/starfield.js';
 import './style.css';
 
@@ -53,7 +59,10 @@ const starfield = new Starfield(scene);
 const ship = new Ship(scene, planet);
 const chaseCamera = new ChaseCamera(camera, ship);
 const stageSystem = new StageSystem();
+const bossSystem = new BossSystem(scene, planet);
+const depthPassTestMode = new URLSearchParams(window.location.search).has('depth');
 state.init(scene, planet, ship);
+state.bosses = bossSystem;
 stageSystem.start(state, {
   scene,
   planet,
@@ -61,6 +70,8 @@ stageSystem.start(state, {
   sunLight,
 });
 let levelUpOpen = false;
+let relicOpen = false;
+let ultimateOpen = false;
 
 input.attach();
 
@@ -119,6 +130,14 @@ function handleEnemyDeath(enemy) {
   state.combo.timer = 0;
   state.combo.lastIncrementAt = state.now;
   state.kills += 1;
+  if (state.flags.chronoShard) {
+    state.killsForChrono = (state.killsForChrono ?? 0) + 1;
+    if (state.killsForChrono >= 20) {
+      state.killsForChrono = 0;
+      state.flags.timeDilationUntil = state.now + 2;
+      state.timeScale = 0.35;
+    }
+  }
 
   const xp = xpForEnemy(enemy);
   if (xp) {
@@ -146,11 +165,282 @@ function handleEnemyDeath(enemy) {
   enemy.spawnDeathTrigger(state);
 }
 
+function spawnEchoNova(position) {
+  const nova = new Projectile(
+    state.scene,
+    state.planet,
+    position,
+    ship.heading,
+    'nova',
+    8,
+    {
+      isNova: true,
+      maxRadius: 8,
+      lifetime: 0.45,
+      speed: 0,
+      pierce: 99,
+    },
+  );
+  state.projectiles.push(nova);
+}
+
+function headingFromDirection(position, direction) {
+  const center = planet.getCenter();
+  const frame = tangentFrame(position, center);
+  const tangent = surfaceTangent(position, direction, center);
+  return Math.atan2(tangent.dot(frame.right), tangent.dot(frame.forward));
+}
+
+function outgoingDamage(amount, enemy) {
+  let damage = amount;
+  if (state.flags.lastLight && ship.hp / ship.maxHp < 0.25) {
+    damage *= 2;
+  }
+  if (enemy === state.activeBoss) {
+    damage *= state.shipMods.bossDamageMul ?? 1;
+  }
+  return damage;
+}
+
+function chargeUltimate(amount) {
+  state.ultimateCharge = Math.min(100, (state.ultimateCharge ?? 0) + amount * (state.ultimateChargeMul ?? 1));
+}
+
+function spawnNova(position, radius, damage = 0, color = 0x70ff8f, lifetime = 0.5) {
+  const actualRadius = radius * (state.shipMods.aoeRadiusMul ?? 1);
+  const nova = new Projectile(
+    state.scene,
+    state.planet,
+    position,
+    ship.heading,
+    'nova',
+    damage,
+    {
+      isNova: true,
+      maxRadius: actualRadius,
+      lifetime,
+      speed: 0,
+      pierce: 99,
+      color,
+    },
+  );
+  state.projectiles.push(nova);
+  return nova;
+}
+
+function nearestTarget(position, excluded = new Set()) {
+  const targets = state.activeBoss?.alive ? [...state.enemies, state.activeBoss] : state.enemies;
+  let best = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const enemy of targets) {
+    if (!enemy.alive || excluded.has(enemy)) {
+      continue;
+    }
+    const distance = enemy.position.distanceTo(position);
+    if (distance < bestDistance) {
+      best = enemy;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function spawnShot(position, heading, options = {}) {
+  if (state.projectiles.length >= ENTITY_CAPS.projectiles) {
+    return null;
+  }
+  const target = options.homingTarget ?? (options.homing ? nearestTarget(position) : null);
+  const projectile = new Projectile(
+    state.scene,
+    state.planet,
+    position,
+    heading,
+    options.type ?? 'cannon',
+    options.damage ?? 1,
+    {
+      damage: options.damage,
+      radius: options.radius,
+      speed: options.speed ?? BULLET_SPEED,
+      lifetime: options.lifetime,
+      pierce: options.pierce,
+      color: options.color,
+      homingTarget: target,
+      turnRate: options.turnRate ?? 0,
+      onHit: options.onHit,
+      onExpire: options.onExpire,
+    },
+  );
+  state.projectiles.push(projectile);
+  return projectile;
+}
+
+function spawnFragments(position, count, damage, color = 0xffcc55, homing = true) {
+  const excluded = new Set();
+  for (let i = 0; i < count; i += 1) {
+    const target = homing ? nearestTarget(position, excluded) : null;
+    if (target) {
+      excluded.add(target);
+    }
+    spawnShot(position, ship.heading + (i / count) * Math.PI * 2, {
+      type: 'frag',
+      damage,
+      radius: 0.32,
+      speed: 48,
+      lifetime: 1.8,
+      homingTarget: target,
+      turnRate: homing ? 5.5 : 0,
+      color,
+    });
+  }
+}
+
+function spawnSingularity(position, options = {}) {
+  state.activeEffects.push({
+    type: 'singularity',
+    position: projectToSurface(position.clone(), planet.getCenter(), planet.getRadius() + 1),
+    elapsed: 0,
+    duration: (options.duration ?? 2) * (state.flags.singularityLens ? 1.15 : 1),
+    radius: (options.radius ?? 28) * (state.shipMods.aoeRadiusMul ?? 1),
+    damage: options.damage ?? 80,
+    detonate: options.detonate ?? true,
+    color: options.color ?? 0x6b3cff,
+    detonated: false,
+  });
+}
+
+function spawnSkyBeam(options = {}) {
+  state.activeEffects.push({
+    type: 'sky_beam',
+    elapsed: 0,
+    duration: options.duration ?? 2,
+    radius: (options.radius ?? 10) * (state.shipMods.aoeRadiusMul ?? 1),
+    damage: options.damage ?? 90,
+    mediumOnly: options.mediumOnly ?? false,
+    color: options.color ?? 0xfff2a8,
+    heading: state.random.range(0, Math.PI * 2),
+  });
+}
+
+function spawnMeteor() {
+  const position = greatCircleStep(
+    ship.position,
+    state.random.range(0, Math.PI * 2),
+    state.random.range(8, 48),
+    planet.getRadius() + 0.5,
+    planet.getCenter(),
+  );
+  spawnNova(position, 9, 95, 0xff8b3d, 0.35);
+  state.effects?.spawn(position, 18, { color: 0xff8b3d, life: 0.45, speed: 18, size: 1.2 });
+}
+
+function spawnGhost(position, duration) {
+  state.ghostDecoy = {
+    active: true,
+    position: position.clone(),
+    until: state.now + duration,
+  };
+  state.effects?.spawn(position, 36, { color: 0xd8c6ff, life: duration, speed: 2, size: 1.1 });
+}
+
+function updateActiveEffects(dt) {
+  if (state.ghostDecoy?.active && state.now > state.ghostDecoy.until) {
+    state.ghostDecoy.active = false;
+  }
+
+  if (state.flags.gravityCrownUntil > state.now) {
+    for (const pickup of state.pickups) {
+      pickup.attracted = true;
+    }
+  }
+
+  if (state.flags.voidWakeUntil > state.now) {
+    state.voidWakeTimer = (state.voidWakeTimer ?? 0) - dt;
+    if (state.voidWakeTimer <= 0) {
+      state.voidWakeTimer = 0.22;
+      spawnNova(ship.position, 5, 18, 0x6b3cff, 0.35);
+    }
+  }
+
+  const survivors = [];
+  for (const effect of state.activeEffects) {
+    effect.elapsed += dt;
+
+    if (effect.type === 'singularity') {
+      for (const enemy of state.activeBoss?.alive ? [...state.enemies, state.activeBoss] : state.enemies) {
+        if (!enemy.alive) {
+          continue;
+        }
+        const distance = enemy.position.distanceTo(effect.position);
+        if (distance <= effect.radius) {
+          enemy.position.lerp(effect.position, Math.min(0.06 + dt * 0.65, 0.32));
+          enemy.stunnedUntil = Math.max(enemy.stunnedUntil ?? 0, state.now + 0.08);
+        }
+      }
+      state.effects?.spawn(effect.position, 2, { color: effect.color, life: 0.2, speed: 4, size: 1.2 });
+      if (effect.elapsed >= effect.duration && !effect.detonated) {
+        effect.detonated = true;
+        spawnNova(effect.position, effect.radius, effect.damage, effect.color, 0.6);
+      }
+    }
+
+    if (effect.type === 'sky_beam') {
+      effect.heading += dt * Math.PI * 1.8;
+      const origin = ship.position;
+      const direction = headingToTangent(origin, effect.heading, planet.getCenter());
+      const spot = projectToSurface(
+        origin.clone().addScaledVector(direction, 28),
+        planet.getCenter(),
+        planet.getRadius() + 0.6,
+      );
+      state.effects?.spawn(spot, 4, { color: effect.color, life: 0.18, speed: 7, size: 1.5 });
+      for (const enemy of state.enemies) {
+        if (!enemy.alive || enemy.position.distanceTo(spot) > effect.radius + enemy.getRadius()) {
+          continue;
+        }
+        if (effect.mediumOnly && enemy.sizeTier === 'large') {
+          continue;
+        }
+        if (enemy.takeDamage(effect.damage * dt * 4)) {
+          handleEnemyDeath(enemy);
+        }
+      }
+    }
+
+    if (effect.elapsed < effect.duration) {
+      survivors.push(effect);
+    }
+  }
+  state.activeEffects = survivors;
+}
+
+state.actions = {
+  killEnemy: handleEnemyDeath,
+  spawnFragments,
+  spawnGhost,
+  spawnMeteor,
+  spawnNova,
+  spawnShot,
+  spawnSingularity,
+  spawnSkyBeam,
+};
+
 function applyProjectileHits(hits) {
   for (const { projectile, enemy } of hits) {
     state.shotsHit += 1;
-    if (enemy.takeDamage(projectile.damage)) {
+    const damage = outgoingDamage(projectile.damage, enemy);
+    if (enemy === state.activeBoss) {
+      chargeUltimate(Math.min(enemy.hp, damage) * 0.1);
+    }
+    if (enemy.takeDamage(damage)) {
+      if (enemy === state.activeBoss) {
+        continue;
+      }
       handleEnemyDeath(enemy);
+    }
+
+    if (projectile.onHit && !projectile.hasTriggered) {
+      projectile.hasTriggered = true;
+      projectile.onHit(projectile, enemy);
     }
   }
 }
@@ -198,6 +488,9 @@ function resetProgression() {
   state.xp = new XPSystem();
   state.xpPickupRadius = 4;
   state.upgrades = new UpgradeSystem();
+  state.evolutions = new state.evolutions.constructor();
+  state.skills = new state.skills.constructor();
+  state.ultimates = new state.ultimates.constructor();
   state.passives = { owned: [] };
   state.flags = {
     dashAvailable: false,
@@ -206,6 +499,7 @@ function resetProgression() {
     shieldOnWaveStart: false,
     shipMassDamage: false,
     warpCoil: false,
+    echoCrystal: false,
   };
   state.shipMods = {
     maxSpeed: SHIP_MAX_SPEED,
@@ -215,7 +509,22 @@ function resetProgression() {
     cooldownMul: 1,
     cooldownBurstUntil: 0,
     beamPierce: 0,
+    cascadeBonus: 1,
+    evolutionDamageMul: 1,
+    singularityMul: 1,
+    aoeRadiusMul: 1,
+    bossDamageMul: 1,
   };
+  state.activeEffects = [];
+  state.maxWeapons = 6;
+  state.ultimateCharge = 0;
+  state.ultimateDraft = [];
+  state.ultimateSelectionOffered = false;
+  state.ultimateChargeMul = 1;
+  state.timeScale = 1;
+  state.killsForChrono = 0;
+  state.goldDropMul = 1;
+  state.ghostDecoy = null;
   state.nextWaveShieldAt = 60;
   state.nextOverdriveAt = 8;
   state.lastForwardTapAt = -Infinity;
@@ -253,6 +562,37 @@ function openLevelUpDraft() {
   state.phase = PHASES.LEVELUP;
   levelUpOpen = true;
   drawUpgradeScreen(hud, state.upgrades.cards, selectUpgrade);
+}
+
+function selectUltimate(index) {
+  if (state.phase !== PHASES.ULTIMATE) {
+    return;
+  }
+
+  const ultimate = state.ultimateDraft[index];
+  if (!ultimate) {
+    return;
+  }
+
+  state.ultimates.equip(ultimate.id);
+  state.ultimateDraft = [];
+  state.ultimateSelectionOffered = true;
+  ultimateOpen = false;
+  openLevelUpDraft();
+}
+
+function openUltimateDraft() {
+  const available = [...ULTIMATES];
+  const picked = [];
+  while (picked.length < 3 && available.length > 0) {
+    const index = Math.floor((state.random?.next?.() ?? Math.random()) * available.length);
+    picked.push(...available.splice(index, 1));
+  }
+
+  state.ultimateDraft = picked;
+  state.phase = PHASES.ULTIMATE;
+  ultimateOpen = true;
+  drawUltimateChoice(hud, picked, selectUltimate);
 }
 
 function updateRunTimers() {
@@ -304,6 +644,27 @@ function handleLives() {
     return;
   }
 
+  if (state.flags.phoenixEngine && !state.flags.phoenixUsed) {
+    state.flags.phoenixUsed = true;
+    ship.alive = true;
+    ship.hp = ship.maxHp * 0.5;
+    ship.invulnerableUntil = Math.max(ship.invulnerableUntil, state.now + 2);
+    ship.mesh.visible = true;
+    state.effects?.spawn(ship.position, 70, { color: 0xff8b3d, life: 0.8, speed: 20, size: 1.7 });
+    return;
+  }
+
+  if (state.flags.voidHeart && !state.flags.voidHeartUsed) {
+    state.flags.voidHeartUsed = true;
+    ship.alive = true;
+    ship.hp = 1;
+    ship.invulnerableUntil = Math.max(ship.invulnerableUntil, state.now + 1.2);
+    ship.mesh.visible = true;
+    spawnNova(ship.position, 80, 999, 0x9b59b6, 0.8);
+    state.effects?.spawn(ship.position, 90, { color: 0x9b59b6, life: 0.85, speed: 22, size: 1.7 });
+    return;
+  }
+
   state.lives -= 1;
   if (state.lives <= 0) {
     state.phase = PHASES.OVER;
@@ -339,6 +700,9 @@ function resetGame() {
   state.latticeShards = 0;
   state.endless = false;
   state.stageClearStats = null;
+  state.pendingRelics = [];
+  state.relics.owned = [];
+  bossSystem.reset(state);
   state.director.spawnTimer = 0;
   state.director.eliteTimer = 90;
   state.weapons = new state.weapons.constructor();
@@ -352,6 +716,52 @@ function resetGame() {
   ship.heading = 0;
   ship.respawn(state.spawnPosition, state.now);
   state.highScore = Number.parseInt(localStorage.getItem('orbitWarden:hs') ?? '0', 10) || 0;
+  if (depthPassTestMode) {
+    grantDepthPassTestLoadout(0);
+  }
+  drawHUD(hud, state);
+}
+
+function grantDepthPassTestLoadout(skillPage = 0) {
+  const auto = state.weapons.equipped.find((weapon) => weapon.id === 'auto_cannon');
+  if (auto) {
+    while ((state.weapons.equipped.find((weapon) => weapon.id === 'auto_cannon')?.level ?? 1) < 8) {
+      state.weapons.levelUp('auto_cannon');
+    }
+  }
+  if (!state.passives.owned.includes('kinetic_core')) {
+    state.passives.owned.push('kinetic_core');
+  }
+  state.latticeShards = Math.max(state.latticeShards ?? 0, 1);
+  state.ultimateCharge = 100;
+  if (!state.ultimates.equipped) {
+    state.ultimates.equip('singularity');
+  }
+  state.skills.equipped = [];
+  for (const skill of SKILLS.slice(skillPage * 4, skillPage * 4 + 4)) {
+    state.skills.add(skill.id, state);
+  }
+}
+
+if (depthPassTestMode) {
+  grantDepthPassTestLoadout(0);
+  drawHUD(hud, state);
+}
+
+function selectRelic(index) {
+  if (state.phase !== PHASES.RELIC) {
+    return;
+  }
+
+  const relic = state.pendingRelics[index];
+  if (!relic) {
+    return;
+  }
+
+  state.relics.add(relic.id, state);
+  state.pendingRelics = [];
+  state.phase = PHASES.PLAY;
+  relicOpen = false;
   drawHUD(hud, state);
 }
 
@@ -376,7 +786,54 @@ function update(dt) {
     return;
   }
 
+  if (state.phase === PHASES.RELIC) {
+    if (!relicOpen) {
+      drawRelicChoice(hud, state.pendingRelics, selectRelic);
+      relicOpen = true;
+    }
+    if (input.wasPressed('1')) {
+      selectRelic(0);
+    } else if (input.wasPressed('2')) {
+      selectRelic(1);
+    } else if (input.wasPressed('3')) {
+      selectRelic(2);
+    }
+    return;
+  }
+
+  if (state.phase === PHASES.ULTIMATE) {
+    if (!ultimateOpen) {
+      drawUltimateChoice(hud, state.ultimateDraft, selectUltimate);
+      ultimateOpen = true;
+    }
+    if (input.wasPressed('1')) {
+      selectUltimate(0);
+    } else if (input.wasPressed('2')) {
+      selectUltimate(1);
+    } else if (input.wasPressed('3')) {
+      selectUltimate(2);
+    }
+    return;
+  }
+
+  input.wasPressed('1');
+  input.wasPressed('2');
+  input.wasPressed('3');
+
   state.now += dt;
+  state.skills.update(dt, state);
+  if (state.flags.timeDilationUntil > state.now) {
+    state.timeScale = Math.min(state.timeScale ?? 1, 0.4);
+  } else {
+    state.timeScale += (1 - (state.timeScale ?? 1)) * Math.min(1, dt * 3);
+  }
+  if (state.flags.thrustBoostUntil <= state.now) {
+    ship.thrustMul = 1;
+  }
+  if (state.flags.phaseShiftUntil <= state.now && ship.mesh.material.opacity < 1) {
+    ship.mesh.material.opacity = 1;
+  }
+  dt *= state.timeScale ?? 1;
   planet.update(dt);
   state.combo.timer += dt;
   if (state.combo.timer > 2.2) {
@@ -385,18 +842,49 @@ function update(dt) {
 
   if (state.phase === PHASES.OVER) {
     state.effects.update(dt);
-    chaseCamera.update(dt);
+    chaseCamera.update(dt, state);
     return;
   }
 
   if (state.stagePhase === 'CLEAR' && input.wasPressed(' ')) {
     stageSystem.advanceBiome(state);
   }
+  if ((state.phase === PHASES.PLAY || state.phase === PHASES.BOSS) && input.wasPressed(' ')) {
+    state.ultimates.activate(state);
+  }
+  if (input.wasPressed('q')) {
+    state.skills.activate(0, state);
+  }
+  if (input.wasPressed('e')) {
+    state.skills.activate(1, state);
+  }
+  if (input.wasPressed('f')) {
+    state.skills.activate(2, state);
+  }
+  if (input.wasPressed('g')) {
+    state.skills.activate(3, state);
+  }
+  if (input.wasPressed('h')) {
+    state.latticeShards += 1;
+  }
+  if (depthPassTestMode && input.wasPressed('t')) {
+    state.depthSkillPage = ((state.depthSkillPage ?? 0) + 1) % 2;
+    grantDepthPassTestLoadout(state.depthSkillPage);
+  }
+  if (depthPassTestMode && input.wasPressed('l')) {
+    state.xp.pendingLevelUp = true;
+  }
+  if (depthPassTestMode && input.wasPressed('v')) {
+    state.pendingRelics = draftRelics(state, 3);
+    state.phase = PHASES.RELIC;
+    relicOpen = false;
+  }
   stageSystem.update(dt, state);
+  bossSystem.update(dt, state);
 
   if (state.stagePhase === 'CLEAR') {
     state.effects.update(dt);
-    chaseCamera.update(dt);
+    chaseCamera.update(dt, state);
     drawStageClear(hud, state);
     return;
   }
@@ -406,46 +894,65 @@ function update(dt) {
   ship.update(dt, input, state.now, planet, {
     ...state.shipMods,
     dashBoostUntil: state.dashBoostUntil,
+    thrustMul: ship.thrustMul ?? 1,
   });
   state.director.update(dt, state);
   for (const enemy of state.enemies) {
     enemy.update(dt, state);
   }
   state.weapons.update(dt, ship, state);
+  updateActiveEffects(dt);
   for (const projectile of state.projectiles) {
     projectile.update(dt, planet);
+    if (state.flags.cometTooth && projectile.alive && projectile.faction !== 'enemy' && !projectile.isNova) {
+      projectile.trailTimer = (projectile.trailTimer ?? 0) - dt;
+      if (projectile.trailTimer <= 0) {
+        projectile.trailTimer = 0.16;
+        spawnNova(projectile.position, 2.2, 3, 0xffcc55, 0.4);
+      }
+    }
   }
   for (const hazard of state.hazards) {
     hazard.update(dt, ship, state.now);
   }
 
-  applyProjectileHits(bulletsVsEnemies(state.projectiles, state.enemies));
-  applyProjectileHits(novaVsEnemies(state.projectiles, state.enemies));
+  const targets = state.activeBoss?.alive ? [...state.enemies, state.activeBoss] : state.enemies;
+  applyProjectileHits(bulletsVsEnemies(state.projectiles, targets));
+  applyProjectileHits(novaVsEnemies(state.projectiles, targets));
   handleEnemyProjectileDamage();
   handleShipDamage();
   handleLives();
 
   for (const pickup of state.pickups) {
-    const gained = pickup.update(dt, ship, state.xpPickupRadius);
+    const magnetRadius = (state.flags.magneticRosary || state.flags.gravityCrownUntil > state.now)
+      ? Number.POSITIVE_INFINITY
+      : state.xpPickupRadius;
+    const gained = pickup.update(dt, ship, magnetRadius);
     if (pickup.collected && pickup.type === 'lattice_shard') {
       state.latticeShards += gained;
       pickup.collected = false;
+    } else if (pickup.collected && pickup.type === 'gold') {
+      state.gold += gained * (state.goldDropMul ?? 1);
+      pickup.collected = false;
     } else if (gained > 0) {
       state.xp.add(gained);
+      chargeUltimate(gained * 0.5);
     }
   }
   state.effects.update(dt);
-  chaseCamera.update(dt);
+  chaseCamera.update(dt, state);
   state.enemies = pruneActors(state.enemies);
   state.projectiles = pruneActors(state.projectiles);
   state.pickups = pruneActors(state.pickups);
   state.hazards = pruneActors(state.hazards);
 
-  if (state.xp.pendingLevelUp && state.phase === PHASES.PLAY) {
+  if (state.xp.pendingLevelUp && state.phase === PHASES.PLAY && !state.ultimateSelectionOffered) {
+    openUltimateDraft();
+  } else if (state.xp.pendingLevelUp && state.phase === PHASES.PLAY) {
     openLevelUpDraft();
   }
 
-  if (state.phase === PHASES.PLAY) {
+  if (state.phase === PHASES.PLAY || state.phase === PHASES.BOSS) {
     drawHUD(hud, state);
   }
 }

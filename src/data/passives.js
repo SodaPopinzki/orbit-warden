@@ -139,6 +139,74 @@ export const PASSIVES = [
       state.flags.warpCoil = true;
     },
   },
+  {
+    id: 'null_field',
+    name: 'Null Field',
+    description: 'Enemies near the ship are slowed by half.',
+    rarity: 'Rare',
+    apply(state) {
+      ensureRunShape(state);
+      state.flags.nullField = true;
+    },
+  },
+  {
+    id: 'cascade_lens',
+    name: 'Cascade Lens',
+    description: 'Each weapon level-up gives all weapons +5% damage.',
+    rarity: 'Rare',
+    apply(state) {
+      ensureRunShape(state);
+      state.shipMods.cascadeBonus ??= 1;
+      state.flags.cascadeLens = true;
+    },
+  },
+  {
+    id: 'void_heart',
+    name: 'Void Heart',
+    description: 'Once per run, lethal damage triggers a screen-clearing Pulse Nova.',
+    rarity: 'Epic',
+    apply(state) {
+      ensureRunShape(state);
+      state.flags.voidHeart = true;
+      state.flags.voidHeartUsed = false;
+    },
+  },
+  {
+    id: 'chrono_shard',
+    name: 'Chrono Shard',
+    description: 'Every 20 kills slows time for 2 seconds.',
+    rarity: 'Epic',
+    apply(state) {
+      ensureRunShape(state);
+      state.flags.chronoShard = true;
+      state.killsForChrono = 0;
+    },
+  },
+  {
+    id: 'stellar_heart',
+    name: 'Stellar Heart',
+    description: 'Evolved weapons deal 50% more damage and the ship glows gold.',
+    rarity: 'Epic',
+    apply(state) {
+      ensureRunShape(state);
+      state.shipMods.evolutionDamageMul = 1.5;
+      if (state.ship?.mesh?.material) {
+        state.ship.mesh.material.emissive.setHex(0xffcc55);
+        state.ship.mesh.material.emissiveIntensity = 0.6;
+      }
+    },
+  },
+  {
+    id: 'phoenix_engine',
+    name: 'Phoenix Engine',
+    description: 'Once per run, lethal damage restores half hull and grants invulnerability.',
+    rarity: 'Legendary',
+    apply(state) {
+      ensureRunShape(state);
+      state.flags.phoenixEngine = true;
+      state.flags.phoenixUsed = false;
+    },
+  },
 ];
 
 export const PASSIVE_DEFINITIONS = Object.fromEntries(PASSIVES.map((passive) => [passive.id, passive]));
