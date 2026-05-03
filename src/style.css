@@ -37,7 +37,7 @@ body {
 
 .hud-corner,
 .hud-top-center,
-.hud-weapons,
+.hud-loadout,
 .hud-xp {
   position: absolute;
 }
@@ -103,14 +103,21 @@ body {
   animation: comboPulse 180ms ease-out;
 }
 
-.hud-weapons {
+.hud-loadout {
   bottom: 1rem;
   left: 1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.hud-weapons,
+.hud-passives {
   display: flex;
   gap: 0.45rem;
 }
 
 .weapon-icon {
+  position: relative;
   display: grid;
   width: 2.2rem;
   height: 2.2rem;
@@ -123,21 +130,129 @@ body {
   font-weight: 800;
 }
 
+.weapon-icon small {
+  position: absolute;
+  right: 0.18rem;
+  bottom: 0.08rem;
+  font-size: 0.55rem;
+  color: #ffffff;
+}
+
+.passive-icon {
+  display: grid;
+  width: 1.75rem;
+  height: 1.35rem;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 5px;
+  background: rgba(20, 12, 38, 0.72);
+  color: #e0d4ff;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.hud-shield {
+  color: #9be7ff;
+  font-weight: 800;
+}
+
 .hud-xp {
-  bottom: 1.15rem;
-  left: 50%;
-  width: min(46vw, 520px);
-  height: 0.55rem;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 0.6rem;
+  width: 100vw;
+  padding: 0 0.75rem 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.xp-track {
+  height: 8px;
   overflow: hidden;
-  border: 1px solid rgba(112, 255, 143, 0.55);
-  border-radius: 4px;
+  border-top: 1px solid rgba(112, 255, 143, 0.55);
   background: rgba(112, 255, 143, 0.12);
-  transform: translateX(-50%);
 }
 
 .xp-fill {
   height: 100%;
   background: #70ff8f;
+  transition: width 120ms ease;
+}
+
+.upgrade-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 2rem;
+  align-items: center;
+  justify-items: center;
+  padding: min(9vh, 5rem) min(5vw, 4rem);
+  background: rgba(2, 4, 12, 0.48);
+  pointer-events: auto;
+}
+
+.upgrade-overlay h1 {
+  font-size: 36px;
+  font-weight: 900;
+  text-shadow: 0 0 24px rgba(112, 255, 143, 0.7);
+}
+
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 260px));
+  gap: 1rem;
+  width: min(92vw, 880px);
+  align-self: start;
+}
+
+.upgrade-card {
+  min-height: 19rem;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 2px solid var(--rarity);
+  border-radius: 8px;
+  background: rgba(7, 12, 28, 0.9);
+  color: #ffffff;
+  font: inherit;
+  text-align: left;
+  transform: translateY(28px);
+  animation: cardSlideIn 0.3s ease forwards;
+  cursor: pointer;
+}
+
+.upgrade-card strong {
+  font-size: 1.25rem;
+}
+
+.upgrade-card p {
+  color: #dbeaff;
+  line-height: 1.45;
+}
+
+.upgrade-card span {
+  justify-self: center;
+  color: var(--rarity);
+  font-weight: 900;
+}
+
+.upgrade-rarity,
+.upgrade-level {
+  color: var(--rarity);
+  font-size: 0.74rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+@keyframes cardSlideIn {
+  to {
+    transform: translateY(0);
+  }
 }
 
 .game-over-backdrop {
@@ -211,5 +326,13 @@ body {
     left: 1rem;
     right: auto;
     text-align: left;
+  }
+
+  .upgrade-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .upgrade-card {
+    min-height: 11rem;
   }
 }

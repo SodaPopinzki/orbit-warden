@@ -15,6 +15,9 @@ const BLOCKED_KEYS = new Set([
   'p',
   'r',
   'h',
+  '1',
+  '2',
+  '3',
   'escape',
 ]);
 

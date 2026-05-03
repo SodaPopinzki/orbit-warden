@@ -1,7 +1,10 @@
 import { SpawnDirector } from '../systems/director.js';
 import { ParticleSystem } from '../systems/effects.js';
+import { UpgradeSystem } from '../systems/upgrades.js';
 import { WeaponManager } from '../systems/weapons.js';
+import { XPSystem } from '../systems/xp.js';
 import { Random } from '../utils/random.js';
+import { BULLET_SPEED, SHIP_HP_BASE, SHIP_MAX_SPEED } from '../config.js';
 
 export const PHASES = {
   TITLE: 'TITLE',
@@ -18,7 +21,8 @@ export class GameState {
     this.now = 0;
     this.score = 0;
     this.highScore = 0;
-    this.xp = 0;
+    this.xp = new XPSystem();
+    this.xpPickupRadius = 4;
     this.ship = null;
     this.scene = null;
     this.planet = null;
@@ -30,6 +34,25 @@ export class GameState {
     this.director = new SpawnDirector();
     this.effects = null;
     this.weapons = new WeaponManager();
+    this.upgrades = new UpgradeSystem();
+    this.passives = { owned: [] };
+    this.flags = {
+      dashAvailable: false,
+      homingBullets: false,
+      overdrive: false,
+      shieldOnWaveStart: false,
+      shipMassDamage: false,
+      warpCoil: false,
+    };
+    this.shipMods = {
+      maxSpeed: SHIP_MAX_SPEED,
+      maxHp: SHIP_HP_BASE,
+      bulletSpeed: BULLET_SPEED,
+      bulletDamage: 1,
+      cooldownMul: 1,
+      cooldownBurstUntil: 0,
+      beamPierce: 0,
+    };
     this.combo = { value: 1, timer: 0, lastIncrementAt: 0, max: 10 };
     this.shotsFired = 0;
     this.shotsHit = 0;
@@ -38,6 +61,12 @@ export class GameState {
     this.startedAt = 0;
     this.wave = 1;
     this.spawnPosition = null;
+    this.nextWaveShieldAt = 60;
+    this.nextOverdriveAt = 8;
+    this.lastForwardTapAt = -Infinity;
+    this.dashCdUntil = 0;
+    this.dashBoostUntil = 0;
+    this.shieldOnWaveStart = false;
   }
 
   init(scene, planet, ship) {
