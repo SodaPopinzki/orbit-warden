@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { PLAYER_RADIUS, XP_COLOR } from '../config.js';
+import { XP_COLOR } from '../config.js';
 import { projectToSurface } from '../world/sphericalMath.js';
 
 const PICKUP_HOVER = 0.5;
-const PICKUP_SPEED = 16;
+const PICKUP_SPEED = 18;
 
 export class Pickup {
   constructor(scene, planet, position, type = 'xp_small', value = 1) {
@@ -40,7 +40,7 @@ export class Pickup {
     }
 
     const distance = ship.position.distanceTo(this.position);
-    if (distance < magnetRadius * 3) {
+    if (distance < magnetRadius) {
       this.attracted = true;
     }
 
@@ -55,7 +55,8 @@ export class Pickup {
       ));
     }
 
-    if (ship.position.distanceTo(this.position) < PLAYER_RADIUS) {
+    const collectRadius = (ship.radius ?? ship.getRadius?.() ?? 2) + 0.5;
+    if (ship.position.distanceTo(this.position) < collectRadius) {
       this.alive = false;
       return this.value;
     }

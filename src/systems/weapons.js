@@ -97,15 +97,33 @@ function pushProjectile(state, projectile) {
   state.shotsFired += 1;
 }
 
+function weaponDamage(state, weapon) {
+  return weapon.damage * (state.shipMods?.bulletDamage ?? 1);
+}
+
+function weaponSpeed(state, fallback = BULLET_SPEED) {
+  return state.shipMods?.bulletSpeed ?? fallback;
+}
+
 function spawnProjectile(state, ship, weapon, heading, options = {}) {
+  const projectileOptions = {
+    ...options,
+    speed: options.speed ?? weaponSpeed(state),
+  };
+
+  if (state.flags?.homingBullets && !projectileOptions.homingTarget && weapon.subType === 'cannon') {
+    projectileOptions.homingTarget = randomEnemy(state);
+    projectileOptions.turnRate = Math.max(projectileOptions.turnRate ?? 0, 1.7);
+  }
+
   const projectile = new Projectile(
     state.scene,
     state.planet,
     shipNose(ship, state.planet),
     heading,
     weapon.subType ?? weapon.type,
-    weapon.damage,
-    options,
+    weaponDamage(state, weapon),
+    projectileOptions,
   );
   pushProjectile(state, projectile);
   return projectile;
@@ -135,13 +153,14 @@ const FIRE_HANDLERS = {
   },
 
   phase_lance(state, ship, weapon) {
-    spawnProjectile(state, ship, weapon, ship.heading, {
-      damage: weapon.damage,
+    const projectile = spawnProjectile(state, ship, weapon, ship.heading, {
+      damage: weaponDamage(state, weapon),
       lifetime: weapon.lifetime,
-      pierce: 99,
+      pierce: 2 + (state.shipMods?.beamPierce ?? 0),
       radius: 0.9,
-      speed: BULLET_SPEED * 1.25,
+      speed: weaponSpeed(state, BULLET_SPEED) * 1.25,
     });
+    projectile.pierce = 2 + (state.shipMods?.beamPierce ?? 0);
   },
 
   pulse_nova(state, ship, weapon) {
@@ -151,7 +170,7 @@ const FIRE_HANDLERS = {
       ship.position,
       ship.heading,
       'nova',
-      weapon.damage,
+      weaponDamage(state, weapon),
       {
         isNova: true,
         maxRadius: weapon.radius,
@@ -170,7 +189,8 @@ const FIRE_HANDLERS = {
         homingTarget: randomEnemy(state),
         lifetime: weapon.lifetime,
         turnRate: 2,
-        speed: BULLET_SPEED * 0.75,
+        speed: weaponSpeed(state, BULLET_SPEED) * 0.75,
+        damage: weaponDamage(state, weapon),
       });
     }
   },
@@ -234,7 +254,8 @@ export class WeaponManager {
       weapon.timer -= dt;
       if (weapon.timer <= 0) {
         weapon.fire(state, ship, weapon);
-        weapon.timer = weapon.cooldown;
+        const burstMul = state.now < (state.shipMods?.cooldownBurstUntil ?? 0) ? 0.5 : 1;
+        weapon.timer = weapon.cooldown * (state.shipMods?.cooldownMul ?? 1) * burstMul;
       }
     }
   }
@@ -256,7 +277,7 @@ export class WeaponManager {
         ship.position.clone().add(offset),
         ship.heading,
         weapon.subType,
-        weapon.damage,
+        weaponDamage(state, weapon),
         {
           isOrbital: true,
           lifetime: 0.1,

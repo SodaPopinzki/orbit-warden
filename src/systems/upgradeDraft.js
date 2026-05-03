@@ -1,12 +1,11 @@
-// UpgradeDraft: rolls and applies upgrade choices. Implemented in Prompt 5.
-export class UpgradeDraft {
-  constructor() {
-    this.choices = [];
+import { UpgradeSystem } from './upgrades.js';
+
+export class UpgradeDraft extends UpgradeSystem {
+  get choices() {
+    return this.cards;
   }
 
   roll(state) {
-    return this.choices;
+    return this.generateCards(state);
   }
-
-  apply(choice, state) {}
 }

@@ -1,9 +1,16 @@
-// UpgradeScreen: presents upgrade choices and captures selection. Implemented in Prompt 5.
+import { drawUpgradeScreen, clearUpgradeScreen } from '../render/upgradeScreen.js';
+
 export class UpgradeScreen {
-  constructor(root) {
+  constructor(root, onSelect = () => {}) {
     this.root = root;
+    this.onSelect = onSelect;
   }
 
-  show(choices) {}
-  hide() {}
+  show(choices) {
+    drawUpgradeScreen(this.root, choices, this.onSelect);
+  }
+
+  hide() {
+    clearUpgradeScreen(this.root);
+  }
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, MAGNET_BASE } from './config.js';
+import { BULLET_SPEED, CAMERA_BOOT_FOV, CAMERA_NEAR, CAMERA_RENDER_FAR, SHIP_HP_BASE, SHIP_MAX_SPEED } from './config.js';
 import { InputSystem } from './core/input.js';
 import { startLoop } from './core/gameLoop.js';
 import { GameState, PHASES } from './core/state.js';
@@ -7,7 +7,10 @@ import { Pickup } from './entities/pickup.js';
 import { Ship } from './entities/ship.js';
 import { drawHUD } from './render/hud.js';
 import { drawGameOver } from './render/screens.js';
+import { drawUpgradeScreen } from './render/upgradeScreen.js';
 import { bulletsVsEnemies, novaVsEnemies, shipVsEnemies } from './systems/collision.js';
+import { UpgradeSystem } from './systems/upgrades.js';
+import { XPSystem } from './systems/xp.js';
 import { ChaseCamera } from './world/camera.js';
 import { Planet } from './world/planet.js';
 import { Starfield } from './world/starfield.js';
@@ -48,6 +51,7 @@ const starfield = new Starfield(scene);
 const ship = new Ship(scene, planet);
 const chaseCamera = new ChaseCamera(camera, ship);
 state.init(scene, planet, ship);
+let levelUpOpen = false;
 
 input.attach();
 
@@ -126,6 +130,14 @@ function handleShipDamage() {
     return;
   }
 
+  if (state.flags.shipMassDamage) {
+    for (const enemy of hits) {
+      if (enemy.takeDamage(24)) {
+        handleEnemyDeath(enemy);
+      }
+    }
+  }
+
   const damage = hits.reduce((total, enemy) => total + (enemy.def.dmg ?? 0), 0);
   if (ship.takeDamage(damage, state.now)) {
     state.effects.spawn(ship.position, 14, {
@@ -135,6 +147,104 @@ function handleShipDamage() {
       size: 1.1,
     });
   }
+}
+
+function resetProgression() {
+  state.xp = new XPSystem();
+  state.xpPickupRadius = 4;
+  state.upgrades = new UpgradeSystem();
+  state.passives = { owned: [] };
+  state.flags = {
+    dashAvailable: false,
+    homingBullets: false,
+    overdrive: false,
+    shieldOnWaveStart: false,
+    shipMassDamage: false,
+    warpCoil: false,
+  };
+  state.shipMods = {
+    maxSpeed: SHIP_MAX_SPEED,
+    maxHp: SHIP_HP_BASE,
+    bulletSpeed: BULLET_SPEED,
+    bulletDamage: 1,
+    cooldownMul: 1,
+    cooldownBurstUntil: 0,
+    beamPierce: 0,
+  };
+  state.nextWaveShieldAt = 60;
+  state.nextOverdriveAt = 8;
+  state.lastForwardTapAt = -Infinity;
+  state.dashCdUntil = 0;
+  state.dashBoostUntil = 0;
+  state.shieldOnWaveStart = false;
+  ship.maxHp = SHIP_HP_BASE;
+  ship.shieldHp = 0;
+}
+
+function selectUpgrade(index) {
+  if (state.phase !== PHASES.LEVELUP) {
+    return;
+  }
+
+  const card = state.upgrades.cards[index];
+  if (!card) {
+    return;
+  }
+
+  state.upgrades.apply(card, state);
+  state.xp.pendingLevelUp = false;
+  state.phase = PHASES.PLAY;
+  levelUpOpen = false;
+  drawHUD(hud, state);
+}
+
+function openLevelUpDraft() {
+  state.upgrades.cards = state.upgrades.generateCards(state);
+  if (state.upgrades.cards.length === 0) {
+    state.xp.pendingLevelUp = false;
+    return;
+  }
+
+  state.phase = PHASES.LEVELUP;
+  levelUpOpen = true;
+  drawUpgradeScreen(hud, state.upgrades.cards, selectUpgrade);
+}
+
+function updateRunTimers() {
+  while (state.now >= state.nextWaveShieldAt) {
+    state.wave += 1;
+    if (state.flags.shieldOnWaveStart) {
+      ship.shieldHp = 1;
+    }
+    state.nextWaveShieldAt += 60;
+  }
+
+  if (state.flags.overdrive && state.now >= state.nextOverdriveAt) {
+    state.shipMods.cooldownBurstUntil = state.now + 1.5;
+    state.nextOverdriveAt = state.now + 8;
+  }
+}
+
+function updateDashInput() {
+  if (!input.wasPressed('w')) {
+    return;
+  }
+
+  if (
+    state.flags.dashAvailable
+    && state.now - state.lastForwardTapAt <= 0.25
+    && state.now >= state.dashCdUntil
+  ) {
+    if (ship.velocity.lengthSq() <= Number.EPSILON) {
+      ship.velocity.copy(ship.forward).multiplyScalar(state.shipMods.maxSpeed);
+    }
+    ship.velocity.multiplyScalar(4);
+    ship.invulnerableUntil = Math.max(ship.invulnerableUntil, state.now + 0.5);
+    state.dashBoostUntil = state.now + 0.5;
+    state.dashCdUntil = state.now + 4;
+  }
+
+  state.lastForwardTapAt = state.now;
 }
 
 function saveHighScore() {
@@ -168,7 +278,7 @@ function resetGame() {
   state.now = 0;
   state.startedAt = 0;
   state.score = 0;
-  state.xp = 0;
+  resetProgression();
   state.enemies = [];
   state.projectiles = [];
   state.pickups = [];
@@ -193,6 +303,21 @@ function update(dt) {
     return;
   }
 
+  if (state.phase === PHASES.LEVELUP) {
+    if (!levelUpOpen) {
+      drawUpgradeScreen(hud, state.upgrades.cards, selectUpgrade);
+      levelUpOpen = true;
+    }
+    if (input.wasPressed('1')) {
+      selectUpgrade(0);
+    } else if (input.wasPressed('2')) {
+      selectUpgrade(1);
+    } else if (input.wasPressed('3')) {
+      selectUpgrade(2);
+    }
+    return;
+  }
+
   state.now += dt;
   planet.update(dt);
   state.combo.timer += dt;
@@ -206,7 +331,12 @@ function update(dt) {
     return;
   }
 
-  ship.update(dt, input, state.now, planet);
+  updateRunTimers();
+  updateDashInput();
+  ship.update(dt, input, state.now, planet, {
+    ...state.shipMods,
+    dashBoostUntil: state.dashBoostUntil,
+  });
   state.director.update(dt, state);
   for (const enemy of state.enemies) {
     enemy.update(dt, state);
@@ -222,13 +352,20 @@ function update(dt) {
   handleLives();
 
   for (const pickup of state.pickups) {
-    state.xp += pickup.update(dt, ship, MAGNET_BASE);
+    const gained = pickup.update(dt, ship, state.xpPickupRadius);
+    if (gained > 0) {
+      state.xp.add(gained);
+    }
   }
   state.effects.update(dt);
   chaseCamera.update(dt);
   state.enemies = pruneActors(state.enemies);
   state.projectiles = pruneActors(state.projectiles);
   state.pickups = pruneActors(state.pickups);
+
+  if (state.xp.pendingLevelUp && state.phase === PHASES.PLAY) {
+    openLevelUpDraft();
+  }
 
   if (state.phase === PHASES.PLAY) {
     drawHUD(hud, state);

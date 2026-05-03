@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   PLANET_RADIUS,
+  PLAYER_RADIUS,
   SHIP_BLINK_RATE,
   SHIP_BLINK_VISIBLE_MODULO,
   SHIP_BODY_LENGTH,
@@ -36,6 +37,9 @@ export class Ship {
     this.heading = 0;
     this.velocity = new THREE.Vector3();
     this.hp = SHIP_HP_BASE;
+    this.maxHp = SHIP_HP_BASE;
+    this.radius = PLAYER_RADIUS;
+    this.shieldHp = 0;
     this.alive = true;
     this.invulnerableUntil = 0;
 
@@ -86,14 +90,15 @@ export class Ship {
   respawn(position, now) {
     this.position.copy(position);
     this.velocity.set(0, 0, 0);
-    this.hp = SHIP_HP_BASE;
+    this.hp = this.maxHp;
+    this.shieldHp = 0;
     this.alive = true;
     this.invulnerableUntil = now + SHIP_RESPAWN_INVULN;
     this.mesh.visible = true;
     this.orient();
   }
 
-  update(dt, input, now, planet = this.planet) {
+  update(dt, input, now, planet = this.planet, mods = {}) {
     if (!this.alive) {
       return;
     }
@@ -120,8 +125,10 @@ export class Ship {
 
     this.velocity.multiplyScalar(Math.pow(SHIP_DRAG, dt * 60));
 
-    if (this.velocity.length() > SHIP_MAX_SPEED) {
-      this.velocity.setLength(SHIP_MAX_SPEED);
+    const maxSpeed = mods.maxSpeed ?? SHIP_MAX_SPEED;
+    const dashMul = now < (mods.dashBoostUntil ?? 0) ? 4 : 1;
+    if (this.velocity.length() > maxSpeed * dashMul) {
+      this.velocity.setLength(maxSpeed * dashMul);
     }
 
     const center = planet.getCenter();
@@ -157,6 +164,12 @@ export class Ship {
   takeDamage(amount, now) {
     if (this.invulnerableUntil > now || !this.alive) {
       return false;
+    }
+
+    if (this.shieldHp > 0) {
+      this.shieldHp -= 1;
+      this.invulnerableUntil = now + 0.25;
+      return true;
     }
 
     this.hp -= amount;

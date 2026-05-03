@@ -1,18 +1,29 @@
-import { COMBO_COLOR, SHIP_HP_BASE } from '../config.js';
+import { COMBO_COLOR } from '../config.js';
+import { PASSIVE_DEFINITIONS } from '../data/passives.js';
 
 function weaponGlyph(weapon) {
-  return `<span class="weapon-icon weapon-${weapon.type}" title="${weapon.label}">${weapon.id.slice(0, 2).toUpperCase()}</span>`;
+  return `<span class="weapon-icon weapon-${weapon.type}" title="${weapon.label}">${weapon.id.slice(0, 2).toUpperCase()}<small>${weapon.level}</small></span>`;
+}
+
+function passiveGlyph(id) {
+  const passive = PASSIVE_DEFINITIONS[id];
+  const label = passive?.name ?? id;
+  return `<span class="passive-icon" title="${label}">${label.split(' ').map((part) => part[0]).join('').slice(0, 2)}</span>`;
 }
 
 export function drawHUD(root, state) {
   const hp = Math.max(0, state.ship?.hp ?? 0);
-  const hpPercent = Math.max(0, Math.min(100, (hp / SHIP_HP_BASE) * 100));
+  const maxHp = state.ship?.maxHp ?? state.shipMods.maxHp;
+  const hpPercent = Math.max(0, Math.min(100, (hp / maxHp) * 100));
   const comboPulse = state.now - state.combo.lastIncrementAt < 0.18 ? ' combo-pulse' : '';
+  const xpPercent = Math.max(0, Math.min(100, (state.xp.xp / state.xp.xpToNext) * 100));
+  const shield = state.ship?.shieldHp > 0 ? '<div class="hud-shield">SHIELD READY</div>' : '';
 
   root.innerHTML = `
     <section class="hud-corner hud-left">
-      <div class="hp-shell"><div class="hp-fill" style="width:${hpPercent}%"></div><span>${Math.ceil(hp)}/${SHIP_HP_BASE}</span></div>
+      <div class="hp-shell"><div class="hp-fill" style="width:${hpPercent}%"></div><span>${Math.ceil(hp)}/${maxHp}</span></div>
       <div class="hud-score">SCORE: ${Math.floor(state.score)}</div>
+      ${shield}
     </section>
     <section class="hud-top-center">
       <div>SURVIVE!</div>
@@ -22,8 +33,15 @@ export function drawHUD(root, state) {
       <div>HIGH SCORE</div>
       <strong>${Math.max(state.highScore, state.score)}</strong>
     </section>
-    <section class="hud-weapons">${state.weapons.equipped.map(weaponGlyph).join('')}</section>
-    <section class="hud-xp"><div class="xp-fill" style="width:${Math.min(100, state.xp % 100)}%"></div></section>
+    <section class="hud-loadout">
+      <div class="hud-weapons">${state.weapons.equipped.map(weaponGlyph).join('')}</div>
+      <div class="hud-passives">${state.passives.owned.map(passiveGlyph).join('')}</div>
+    </section>
+    <section class="hud-xp">
+      <span>LV ${state.xp.level}</span>
+      <div class="xp-track"><div class="xp-fill" style="width:${xpPercent}%"></div></div>
+      <span>${state.xp.xp}/${state.xp.xpToNext}</span>
+    </section>
   `;
 }
 
